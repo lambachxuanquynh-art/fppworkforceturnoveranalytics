@@ -131,8 +131,18 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({ open, onClose, vm, d
       });
 
       if (!res.ok) {
-        const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson.error || 'Không thể kết nối AI.');
+        const rawErr = await res.text();
+        let errMessage = 'Không thể kết nối AI.';
+        try {
+          const errJson = JSON.parse(rawErr) as { error?: string };
+          if (errJson.error) errMessage = errJson.error;
+        } catch {
+          if (res.status === 404) {
+            errMessage =
+              'Chưa tìm thấy endpoint /api/chat (nếu deploy Vercel, hãy kiểm tra thư mục /api và biến GEMINI_API_KEY).';
+          }
+        }
+        throw new Error(errMessage);
       }
 
       const reader = res.body?.getReader();

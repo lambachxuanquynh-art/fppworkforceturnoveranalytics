@@ -170,6 +170,104 @@ export interface ParseResult {
   warnings: string[];
 }
 
+export type SheetTableKind =
+  | 'floorplan'
+  | 'area_std'
+  | 'monthly'
+  | 'exit_reasons'
+  | 'volume';
+
+export function detectSheetTableKind(rows: Record<string, unknown>[]): SheetTableKind | null {
+  if (rows.length === 0) return null;
+  const keys = Object.keys(rows[0]).map((k) => k.trim().toLowerCase());
+  if (keys.some((k) => k.includes('std_manpower') || k.includes('turnover_rate'))) {
+    return 'area_std';
+  }
+  if (keys.some((k) => k.includes('monthindex') || k.includes('quit_job'))) {
+    return 'monthly';
+  }
+  if (keys.some((k) => k.includes('reason_en') || (k.includes('q1') && keys.includes('q2')))) {
+    return 'exit_reasons';
+  }
+  if (keys.some((k) => k.includes('zonename') || k.includes('staff_11_2026'))) {
+    return 'floorplan';
+  }
+  if (keys.some((k) => k.includes('volume_2024') || k.includes('volume_11_2026'))) {
+    return 'volume';
+  }
+  return null;
+}
+
+export interface NamedSheetRows {
+  sheetName: string;
+  rows: Record<string, unknown>[];
+}
+
+export function buildDatasetFromSheetRows(
+  tables: NamedSheetRows[],
+  fallbackDataset: WorkforceDataset,
+  sourceLabel: string
+): ParseResult {
+  const importedSheets: string[] = [];
+  const warnings: string[] = [];
+
+  let floorplanZones: FloorplanZoneRow[] = fallbackDataset.floorplanZones;
+  let areaStandards: AreaStandardRow[] = fallbackDataset.areaStandards;
+  let monthlyMetrics: MonthlyMetricRow[] = fallbackDataset.monthlyMetrics;
+  let exitReasons: ExitReasonRow[] = fallbackDataset.exitReasons;
+  let volumeSummary: PlantVolumeSummary[] = fallbackDataset.volumeSummary;
+
+  const appliedKinds = new Set<SheetTableKind>();
+
+  for (const table of tables) {
+    if (!table.rows || table.rows.length === 0) continue;
+    const kind = detectSheetTableKind(table.rows);
+    if (!kind || appliedKinds.has(kind)) continue;
+
+    if (kind === 'floorplan') {
+      floorplanZones = mapFloorplanRows(table.rows);
+      appliedKinds.add(kind);
+      importedSheets.push(table.sheetName || '1_Floorplan_Manpower');
+    } else if (kind === 'area_std') {
+      areaStandards = mapAreaStdRows(table.rows);
+      appliedKinds.add(kind);
+      importedSheets.push(table.sheetName || '2_Area_STD_Turnover');
+    } else if (kind === 'monthly') {
+      monthlyMetrics = mapMonthlyRows(table.rows);
+      appliedKinds.add(kind);
+      importedSheets.push(table.sheetName || '3_Monthly_Metrics');
+    } else if (kind === 'exit_reasons') {
+      exitReasons = mapExitRows(table.rows);
+      appliedKinds.add(kind);
+      importedSheets.push(table.sheetName || '4_Exit_Reasons');
+    } else if (kind === 'volume') {
+      volumeSummary = mapVolumeRows(table.rows);
+      appliedKinds.add(kind);
+      importedSheets.push(table.sheetName || '5_Volume_Summary');
+    }
+  }
+
+  if (importedSheets.length === 0) {
+    warnings.push(
+      'Không tìm thấy cấu trúc cột khớp mẫu (1_Floorplan_Manpower, 2_Area_STD_Turnover, 3_Monthly_Metrics, 4_Exit_Reasons, 5_Volume_Summary).'
+    );
+  }
+
+  return {
+    dataset: {
+      sourceLabel,
+      lastUpdated: new Date().toISOString(),
+      floorplanZones,
+      areaStandards,
+      monthlyMetrics,
+      exitReasons,
+      volumeSummary,
+    },
+    importedSheets,
+    warnings,
+  };
+}
+
 export function parseWorkbookBuffer(
   buffer: ArrayBuffer,
   fallbackDataset: WorkforceDataset,
@@ -194,25 +292,28 @@ export function parseWorkbookBuffer(
       keywords.some((k) => name.toLowerCase().includes(k.toLowerCase()))
     );
 
-  // If single CSV uploaded, auto-detect sheet type by header columns
+  // If single CSV/sheet uploaded, auto-detect sheet type by header columns
   if (wb.SheetNames.length === 1) {
     const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]]);
     if (rows.length === 0) {
       throw new Error('File không có dữ liệu dòng nào.');
     }
-    const keys = Object.keys(rows[0]).map((k) => k.toLowerCase());
-    if (keys.some((k) => k.includes('std_manpower') || k.includes('turnover_rate'))) {
+    const kind = detectSheetTableKind(rows);
+    if (kind === 'area_std') {
       areaStandards = mapAreaStdRows(rows);
       importedSheets.push('2_Area_STD_Turnover');
-    } else if (keys.some((k) => k.includes('monthindex') || k.includes('quit_job'))) {
+    } else if (kind === 'monthly') {
       monthlyMetrics = mapMonthlyRows(rows);
       importedSheets.push('3_Monthly_Metrics');
-    } else if (keys.some((k) => k.includes('reason_en') || k.includes('q1'))) {
+    } else if (kind === 'exit_reasons') {
       exitReasons = mapExitRows(rows);
       importedSheets.push('4_Exit_Reasons');
-    } else if (keys.some((k) => k.includes('zonename') || k.includes('staff_11_2026'))) {
+    } else if (kind === 'floorplan') {
       floorplanZones = mapFloorplanRows(rows);
       importedSheets.push('1_Floorplan_Manpower');
+    } else if (kind === 'volume') {
+      volumeSummary = mapVolumeRows(rows);
+      importedSheets.push('5_Volume_Summary');
     } else {
       throw new Error(
         'Không nhận diện được cấu trúc cột. Vui lòng tải file Excel mẫu để kiểm tra tên cột chuẩn.'

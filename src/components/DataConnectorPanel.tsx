@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Copy,
@@ -7,13 +7,17 @@ import {
   Link2,
   RefreshCw,
   RotateCcw,
+  Share2,
   Upload,
 } from 'lucide-react';
 import type { WorkforceDataset } from '../types/workforce';
 import { downloadSampleExcelTemplate, parseWorkbookBuffer } from '../utils/excelSync';
+import { parseGoogleSheetUrl, syncGoogleSheetSmart } from '../utils/gsheetClient';
 
 interface DataConnectorPanelProps {
   dataset: WorkforceDataset;
+  linkedSheetUrl: string;
+  onLinkedSheetUrlChange: (url: string) => void;
   onDatasetChange: (next: WorkforceDataset) => void;
   onResetDefault: () => void;
 }
@@ -22,18 +26,25 @@ type SchemaTab = 'floorplan' | 'area_std' | 'monthly' | 'exit_reasons' | 'volume
 
 export const DataConnectorPanel: React.FC<DataConnectorPanelProps> = ({
   dataset,
+  linkedSheetUrl,
+  onLinkedSheetUrlChange,
   onDatasetChange,
   onResetDefault,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [gsheetUrl, setGsheetUrl] = useState('');
+  const [gsheetUrl, setGsheetUrl] = useState(linkedSheetUrl);
   const [syncing, setSyncing] = useState(false);
+  const [copiedShareLink, setCopiedShareLink] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error';
     text: string;
   } | null>(null);
   const [activeSchema, setActiveSchema] = useState<SchemaTab>('area_std');
   const [copiedTab, setCopiedTab] = useState<string | null>(null);
+
+  useEffect(() => {
+    setGsheetUrl(linkedSheetUrl);
+  }, [linkedSheetUrl]);
 
   const handleExcelUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -65,7 +76,8 @@ export const DataConnectorPanel: React.FC<DataConnectorPanelProps> = ({
 
   const handleGoogleSheetSync = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!gsheetUrl.trim()) {
+    const trimmedUrl = gsheetUrl.trim();
+    if (!trimmedUrl) {
       setStatusMessage({ type: 'error', text: 'Vui lòng dán đường dẫn Google Sheets.' });
       return;
     }
@@ -73,30 +85,8 @@ export const DataConnectorPanel: React.FC<DataConnectorPanelProps> = ({
     setSyncing(true);
     setStatusMessage(null);
     try {
-      const res = await fetch('/api/gsheet-sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: gsheetUrl.trim() }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || 'Không thể đồng bộ Google Sheets.');
-      }
-
-      const binaryStr = atob(json.dataBase64);
-      const bytes = new Uint8Array(binaryStr.length);
-      for (let i = 0; i < binaryStr.length; i++) {
-        bytes[i] = binaryStr.charCodeAt(i);
-      }
-
-      const isCsv = json.kind === 'csv_direct';
-      const result = parseWorkbookBuffer(
-        bytes.buffer,
-        dataset,
-        `Google Sheet (${json.sheetId ? json.sheetId.slice(0, 8) + '...' : 'CSV'})`,
-        isCsv
-      );
-
+      const result = await syncGoogleSheetSmart(trimmedUrl, dataset);
+      onLinkedSheetUrlChange(trimmedUrl);
       onDatasetChange(result.dataset);
       setStatusMessage({
         type: 'success',
@@ -110,6 +100,22 @@ export const DataConnectorPanel: React.FC<DataConnectorPanelProps> = ({
     } finally {
       setSyncing(false);
     }
+  };
+
+  const copyShareableDashboardLink = async () => {
+    const trimmed = gsheetUrl.trim();
+    if (!parseGoogleSheetUrl(trimmed)) {
+      setStatusMessage({
+        type: 'error',
+        text: 'Vui lòng nhập link Google Sheets hợp lệ trước khi tạo link chia sẻ.',
+      });
+      return;
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set('sheet', trimmed);
+    await navigator.clipboard.writeText(url.toString());
+    setCopiedShareLink(true);
+    setTimeout(() => setCopiedShareLink(false), 2500);
   };
 
   const copySchemaTSV = async (tab: SchemaTab) => {
@@ -205,6 +211,8 @@ export const DataConnectorPanel: React.FC<DataConnectorPanelProps> = ({
             <button
               type="button"
               onClick={() => {
+                setGsheetUrl('');
+                onLinkedSheetUrlChange('');
                 onResetDefault();
                 setStatusMessage({ type: 'success', text: 'Đã khôi phục dữ liệu mẫu gốc.' });
               }}
@@ -221,7 +229,7 @@ export const DataConnectorPanel: React.FC<DataConnectorPanelProps> = ({
           <div>
             <div className="flex items-center gap-2 text-slate-900 font-display font-bold text-base">
               <Link2 className="w-5 h-5 text-emerald-700" />
-              Liên kết Google Sheets trực tiếp
+              Liên kết Google Sheets trực tiếp (Chạy ổn định trên Vercel)
             </div>
             <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
               Upload file mẫu lên Google Drive &rarr; Mở bằng Google Sheets &rarr; Chia sẻ chế độ{' '}
@@ -229,23 +237,50 @@ export const DataConnectorPanel: React.FC<DataConnectorPanelProps> = ({
             </p>
           </div>
 
-          <form onSubmit={handleGoogleSheetSync} className="flex flex-col sm:flex-row gap-2.5">
-            <input
-              type="url"
-              value={gsheetUrl}
-              onChange={(e) => setGsheetUrl(e.target.value)}
-              placeholder="https://docs.google.com/spreadsheets/d/..."
-              className="flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-700"
-            />
-            <button
-              type="submit"
-              disabled={syncing}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
-            >
-              <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
-              {syncing ? 'Đang đồng bộ...' : 'Đồng bộ Google Sheet'}
-            </button>
-          </form>
+          <div className="space-y-2.5">
+            <form onSubmit={handleGoogleSheetSync} className="flex flex-col sm:flex-row gap-2.5">
+              <input
+                type="url"
+                value={gsheetUrl}
+                onChange={(e) => setGsheetUrl(e.target.value)}
+                placeholder="https://docs.google.com/spreadsheets/d/..."
+                className="flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-700"
+              />
+              <button
+                type="submit"
+                disabled={syncing}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+              >
+                <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
+                {syncing ? 'Đang đồng bộ...' : 'Đồng bộ Google Sheet'}
+              </button>
+            </form>
+
+            {gsheetUrl.trim() && (
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <span className="text-[11px] text-slate-500">
+                  Link sẽ được lưu tự động để cập nhật khi mở lại trang.
+                </span>
+                <button
+                  type="button"
+                  onClick={copyShareableDashboardLink}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-teal-900 hover:text-teal-700 whitespace-nowrap shrink-0"
+                >
+                  {copiedShareLink ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      Đã copy link web kèm Sheet
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="w-3.5 h-3.5" />
+                      Copy link chia sẻ (Vercel)
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+          </div>
         </section>
       </div>
 

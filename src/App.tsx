@@ -18,6 +18,7 @@ import { DEFAULT_WORKFORCE_DATASET } from './data/defaultWorkforceData';
 import { AREA_OPTIONS, type AreaCode, type PlantId, type WorkforceDataset } from './types/workforce';
 import { buildDashboardViewModel } from './utils/aggregation';
 import { exportSectionsToPDF, exportToPPT } from './utils/exportReports';
+import { syncGoogleSheetSmart } from './utils/gsheetClient';
 import { FloorplanManpowerView } from './components/FloorplanManpowerView';
 import { HeadcountStdTable } from './components/HeadcountStdTable';
 import { TurnoverAnalyticsSection } from './components/TurnoverAnalyticsSection';
@@ -28,6 +29,7 @@ import { AiChatDrawer } from './components/AiChatDrawer';
 type NavSection = 'overview' | 'floorplan' | 'turnover' | 'exit' | 'data';
 
 const STORAGE_KEY = 'fpp_workforce_dataset_v1';
+const GSHEET_URL_STORAGE_KEY = 'fpp_gsheet_url_v1';
 
 export default function App() {
   const [dataset, setDataset] = useState<WorkforceDataset>(() => {
@@ -38,6 +40,16 @@ export default function App() {
       // ignore storage read error
     }
     return DEFAULT_WORKFORCE_DATASET;
+  });
+
+  const [linkedSheetUrl, setLinkedSheetUrl] = useState<string>(() => {
+    try {
+      const paramSheet = new URLSearchParams(window.location.search).get('sheet');
+      if (paramSheet) return paramSheet.trim();
+      return localStorage.getItem(GSHEET_URL_STORAGE_KEY) || '';
+    } catch {
+      return '';
+    }
   });
 
   const [activeTab, setActiveTab] = useState<NavSection>('overview');
@@ -60,6 +72,38 @@ export default function App() {
       // ignore storage quota error
     }
   }, [dataset]);
+
+  useEffect(() => {
+    try {
+      if (linkedSheetUrl) {
+        localStorage.setItem(GSHEET_URL_STORAGE_KEY, linkedSheetUrl);
+      } else {
+        localStorage.removeItem(GSHEET_URL_STORAGE_KEY);
+      }
+    } catch {
+      // ignore storage quota error
+    }
+  }, [linkedSheetUrl]);
+
+  // Auto-sync when opening shared Vercel link with ?sheet=... or saved Google Sheet URL
+  useEffect(() => {
+    if (!linkedSheetUrl) return;
+    let cancelled = false;
+    syncGoogleSheetSmart(linkedSheetUrl, dataset)
+      .then((res) => {
+        if (!cancelled) {
+          setDataset(res.dataset);
+        }
+      })
+      .catch(() => {
+        // Keep cached dataset silently if auto-sync fails on startup
+      });
+    return () => {
+      cancelled = true;
+    };
+    // Run once on initial mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const vm = useMemo(
     () => buildDashboardViewModel(dataset, plantFilter, areaFilter),
@@ -413,6 +457,8 @@ export default function App() {
           {activeTab === 'data' && (
             <DataConnectorPanel
               dataset={dataset}
+              linkedSheetUrl={linkedSheetUrl}
+              onLinkedSheetUrlChange={setLinkedSheetUrl}
               onDatasetChange={setDataset}
               onResetDefault={() => setDataset(DEFAULT_WORKFORCE_DATASET)}
             />
