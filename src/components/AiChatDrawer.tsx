@@ -1,0 +1,294 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Bot, Send, X } from 'lucide-react';
+import type { WorkforceDataset } from '../types/workforce';
+import { buildDashboardViewModel, type DashboardViewModel } from '../utils/aggregation';
+
+interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+interface AiChatDrawerProps {
+  open: boolean;
+  onClose: () => void;
+  vm: DashboardViewModel;
+  dataset: WorkforceDataset;
+}
+
+const QUICK_PROMPTS = [
+  'Tóm tắt nhân sự & turnover hiện tại',
+  'Khu vực nào vượt KPI 5% & thiếu định biên?',
+  'So sánh số liệu FPP1 và FPP2',
+  'Phân tích lý do nghỉ việc & giải pháp',
+];
+
+function renderInlineBold(text: string) {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((seg, idx) => {
+    if (seg.startsWith('**') && seg.endsWith('**')) {
+      return (
+        <strong key={idx} className="font-semibold text-slate-900">
+          {seg.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <span key={idx}>{seg}</span>;
+  });
+}
+
+function renderFormattedReply(text: string) {
+  const lines = text.split('\n');
+  return lines.map((line, i) => {
+    const trimmed = line.trim();
+    if (!trimmed) return <div key={i} className="h-1.5" />;
+
+    if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+      return (
+        <div key={i} className="flex gap-2 pl-1 text-[13px] leading-relaxed">
+          <span className="text-teal-700 font-bold">&bull;</span>
+          <div className="flex-1">{renderInlineBold(trimmed.slice(2))}</div>
+        </div>
+      );
+    }
+
+    if (trimmed.startsWith('### ') || trimmed.startsWith('## ')) {
+      const headingText = trimmed.replace(/^#{2,3}\s+/, '');
+      return (
+        <div key={i} className="font-display font-bold text-[13px] text-slate-900 pt-1">
+          {renderInlineBold(headingText)}
+        </div>
+      );
+    }
+
+    return (
+      <p key={i} className="text-[13px] leading-relaxed">
+        {renderInlineBold(trimmed)}
+      </p>
+    );
+  });
+}
+
+export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({ open, onClose, vm, dataset }) => {
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      role: 'assistant',
+      content:
+        'Xin chào! Tôi là **Trợ lý AI Dữ liệu FPP**. Hãy hỏi về nhân sự khu vực, định biên STD 2027, tỷ lệ nghỉ việc FPP1/FPP2 hoặc nguyên nhân nghỉ — tôi trả lời tức thì theo đúng số liệu hiện tại.',
+    },
+  ]);
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  const fullContextSnapshot = useMemo(() => {
+    const fpp1 = buildDashboardViewModel(dataset, 'FPP1', 'ALL');
+    const fpp2 = buildDashboardViewModel(dataset, 'FPP2', 'ALL');
+    return {
+      currentFilter: {
+        plant: vm.plantFilter,
+        area: vm.areaFilter,
+        totals: vm.totals,
+        areaStandards: vm.areaStandards,
+        monthlySeries: vm.monthlySeries,
+        exitReasons: vm.exitReasons,
+      },
+      fpp1Totals: fpp1.totals,
+      fpp2Totals: fpp2.totals,
+    };
+  }, [dataset, vm]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, loading]);
+
+  if (!open) return null;
+
+  const sendMessage = async (textToSend: string) => {
+    const clean = textToSend.trim();
+    if (!clean || loading) return;
+
+    const historyForApi: ChatMessage[] = [...messages, { role: 'user', content: clean }];
+    const apiPayloadMessages = historyForApi.filter(
+      (m, idx) => !(idx === 0 && m.role === 'assistant') && m.content.trim().length > 0
+    );
+
+    // Add empty assistant placeholder for live SSE streaming
+    setMessages([...historyForApi, { role: 'assistant', content: '' }]);
+    setInput('');
+    setLoading(true);
+    setErrorMsg(null);
+
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: apiPayloadMessages,
+          plantFilter: vm.plantFilter,
+          areaFilter: vm.areaFilter,
+          contextSnapshot: fullContextSnapshot,
+        }),
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.error || 'Không thể kết nối AI.');
+      }
+
+      const reader = res.body?.getReader();
+      if (!reader) throw new Error('Trình duyệt không hỗ trợ đọc luồng phản hồi.');
+
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let accumulated = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split(/\r?\n\r?\n/);
+        buffer = events.pop() ?? '';
+
+        for (const evt of events) {
+          for (const rawLine of evt.split(/\r?\n/)) {
+            const line = rawLine.trim();
+            if (!line.startsWith('data:')) continue;
+            const payloadStr = line.slice(5).trim();
+            if (!payloadStr) continue;
+            const parsed = JSON.parse(payloadStr) as {
+              delta?: string;
+              done?: boolean;
+              error?: string;
+            };
+            if (parsed.error) throw new Error(parsed.error);
+            if (parsed.delta) {
+              accumulated += parsed.delta;
+              setMessages((prev) => {
+                const updated = [...prev];
+                updated[updated.length - 1] = { role: 'assistant', content: accumulated };
+                return updated;
+              });
+            }
+          }
+        }
+      }
+
+      if (!accumulated.trim()) {
+        throw new Error('Mô hình AI không trả về nội dung.');
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Lỗi kết nối trợ lý AI.');
+      setMessages((prev) => {
+        const last = prev[prev.length - 1];
+        if (last?.role === 'assistant' && !last.content) {
+          return prev.slice(0, -1);
+        }
+        return prev;
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <aside
+      aria-label="AI HR Data Analyst Chat"
+      className="fixed inset-y-0 right-0 z-50 w-full max-w-[430px] bg-white border-l border-slate-200 shadow-2xl flex flex-col"
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between px-4 py-3.5 border-b border-slate-200 bg-slate-900 text-white">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-teal-700 flex items-center justify-center">
+            <Bot className="w-4 h-4 text-white" />
+          </div>
+          <div>
+            <div className="font-display font-bold text-sm">Trợ lý AI Dữ liệu FPP</div>
+            <div className="text-[11px] text-slate-300">
+              Bộ lọc: {vm.plantFilter} · {vm.areaFilter === 'ALL' ? 'Tất cả khu vực' : vm.areaFilter}
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Đóng hộp chat AI"
+          className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50">
+        {messages.map((m, idx) => (
+          <div
+            key={idx}
+            className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
+          >
+            <div
+              className={`max-w-[90%] rounded-xl px-3.5 py-2.5 text-sm ${
+                m.role === 'user'
+                  ? 'bg-teal-900 text-white'
+                  : 'bg-white border border-slate-200 text-slate-800 space-y-1'
+              }`}
+            >
+              {m.role === 'user'
+                ? m.content
+                : m.content
+                  ? renderFormattedReply(m.content)
+                  : 'Đang phân tích...'}
+            </div>
+          </div>
+        ))}
+
+        {errorMsg && (
+          <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+            {errorMsg}
+          </div>
+        )}
+
+        <div ref={endRef} />
+      </div>
+
+      {/* Quick Prompts (Vertical stack inside panel) */}
+      <div className="px-4 py-2.5 border-t border-slate-200 bg-white flex flex-col gap-1.5">
+        {QUICK_PROMPTS.map((q) => (
+          <button
+            key={q}
+            type="button"
+            disabled={loading}
+            onClick={() => sendMessage(q)}
+            className="w-full text-left px-2.5 py-1.5 text-[11px] font-medium text-teal-900 bg-teal-50 border border-teal-200 rounded-md hover:bg-teal-100 transition-colors truncate"
+          >
+            {q}
+          </button>
+        ))}
+      </div>
+
+      {/* Input */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          sendMessage(input);
+        }}
+        className="p-3 border-t border-slate-200 bg-white flex items-center gap-2"
+      >
+        <input
+          type="text"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder="Hỏi về nhân lực, turnover FPP1/FPP2..."
+          className="flex-1 px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-700"
+        />
+        <button
+          type="submit"
+          disabled={loading || !input.trim()}
+          aria-label="Gửi câu hỏi"
+          className="p-2.5 bg-teal-900 text-white rounded-lg hover:bg-teal-800 disabled:opacity-40 transition-colors shrink-0"
+        >
+          <Send className="w-4 h-4" />
+        </button>
+      </form>
+    </aside>
+  );
+};

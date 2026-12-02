@@ -1,0 +1,366 @@
+import * as XLSX from 'xlsx';
+import type {
+  AreaCode,
+  AreaStandardRow,
+  ConcretePlant,
+  ExitReasonRow,
+  FloorplanZoneRow,
+  MonthlyMetricRow,
+  PlantVolumeSummary,
+  WorkforceDataset,
+} from '../types/workforce';
+
+function normalizePlant(val: unknown): ConcretePlant {
+  const s = String(val ?? '').trim().toUpperCase();
+  return s === 'FPP2' ? 'FPP2' : 'FPP1';
+}
+
+const VALID_AREAS = new Set<Exclude<AreaCode, 'ALL'>>([
+  'PREPARATION',
+  'TUMBLER',
+  'PACKING',
+  'IQF',
+  'CARTONING',
+  'SA_LOWRISK',
+  'SA_HIGHRISK',
+  'INGREDIENT',
+  'PREMIX',
+  'ADMIN',
+]);
+
+function normalizeAreaCode(val: unknown): Exclude<AreaCode, 'ALL'> {
+  const s = String(val ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '_');
+  if (VALID_AREAS.has(s as Exclude<AreaCode, 'ALL'>)) {
+    return s as Exclude<AreaCode, 'ALL'>;
+  }
+  if (s.includes('PREP') || s.includes('COOK')) return 'PREPARATION';
+  if (s.includes('TUMB')) return 'TUMBLER';
+  if (s.includes('PACK')) return 'PACKING';
+  if (s.includes('IQF') || s.includes('COOL')) return 'IQF';
+  if (s.includes('CARTON')) return 'CARTONING';
+  if (s.includes('LOW')) return 'SA_LOWRISK';
+  if (s.includes('HIGH') || s.includes('SANITATION')) return 'SA_HIGHRISK';
+  if (s.includes('INGRED')) return 'INGREDIENT';
+  if (s.includes('PREMIX')) return 'PREMIX';
+  return 'ADMIN';
+}
+
+function num(val: unknown, fallback = 0): number {
+  if (typeof val === 'number' && !Number.isNaN(val)) return val;
+  const cleaned = String(val ?? '').replace(/[%,\s]/g, '');
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+export function downloadSampleExcelTemplate(dataset: WorkforceDataset) {
+  const wb = XLSX.utils.book_new();
+
+  // Sheet 0: Instructions
+  const guideRows = [
+    {
+      Muc: '1. Muc dich file mau',
+      Chi_Tiet:
+        'Dung file Excel nay de nhap lieu nhan su theo khu vuc, dinh bien STD, ty le nghi viec va ly do nghi cho ca 2 nha may FPP1 va FPP2.',
+    },
+    {
+      Muc: '2. Cach dung voi Excel',
+      Chi_Tiet:
+        'Chinh sua truc tiep cac Sheet 1 -> 5 (giu nguyen ten cot va ten Sheet), sau do tai len Dashboard bang nut "Tai file Excel (.xlsx)".',
+    },
+    {
+      Muc: '3. Cach link Google Sheets',
+      Chi_Tiet:
+        'Import file .xlsx nay vao Google Sheets -> Chia se quyen "Bat ky ai co duong lien ket deu co the xem" -> Copy URL dan vao o "Dong bo Google Sheet".',
+    },
+    {
+      Muc: '4. Ma nha may (Plant)',
+      Chi_Tiet: 'Chi nhap FPP1 hoac FPP2.',
+    },
+    {
+      Muc: '5. Ma khu vuc (AreaCode)',
+      Chi_Tiet:
+        'PREPARATION, TUMBLER, PACKING, IQF, CARTONING, SA_LOWRISK, SA_HIGHRISK, INGREDIENT, PREMIX, ADMIN',
+    },
+  ];
+  const wsGuide = XLSX.utils.json_to_sheet(guideRows);
+  wsGuide['!cols'] = [{ wch: 28 }, { wch: 95 }];
+  XLSX.utils.book_append_sheet(wb, wsGuide, '0_Huong_Dan');
+
+  // Sheet 1: Floorplan Manpower
+  const floorplanRows = dataset.floorplanZones.map((z) => ({
+    Plant: z.plant,
+    AreaCode: z.areaCode,
+    ZoneName: z.zoneName,
+    GroupCategory: z.groupCategory,
+    Staff_2024: z.staff2024,
+    Worker_2024: z.worker2024,
+    Staff_2025: z.staff2025,
+    Worker_2025: z.worker2025,
+    Staff_06_2026: z.staffJun2026,
+    Worker_06_2026: z.workerJun2026,
+    Staff_11_2026: z.staffNov2026,
+    Worker_11_2026: z.workerNov2026,
+  }));
+  const ws1 = XLSX.utils.json_to_sheet(floorplanRows);
+  XLSX.utils.book_append_sheet(wb, ws1, '1_Floorplan_Manpower');
+
+  // Sheet 2: Area STD vs Actual & Turnover
+  const stdRows = dataset.areaStandards.map((a) => ({
+    Plant: a.plant,
+    AreaCode: a.areaCode,
+    AreaLabel: a.areaLabel,
+    Act_Manpower: a.actManpower,
+    STD_Manpower_2027: a.stdManpower2027,
+    Turnover_Rate_Nov_Pct: a.turnoverRateNov,
+    Quit_Count_Nov: a.quitCountNov,
+  }));
+  const ws2 = XLSX.utils.json_to_sheet(stdRows);
+  XLSX.utils.book_append_sheet(wb, ws2, '2_Area_STD_Turnover');
+
+  // Sheet 3: Monthly Metrics
+  const monthlyRows = dataset.monthlyMetrics.map((m) => ({
+    Plant: m.plant,
+    MonthIndex: m.monthIndex,
+    MonthLabel: m.monthLabel,
+    Manpower_Actual: m.manpowerActual,
+    Manpower_Budget: m.manpowerBudget,
+    Quit_Job: m.quitJob,
+    Turnover_Target_Pct: m.turnoverTarget,
+    Production_Ton: m.productionTon,
+    SKU_Count: m.skuCount,
+    Utilization_Pct: m.utilizationPct,
+    Note: m.note ?? '',
+  }));
+  const ws3 = XLSX.utils.json_to_sheet(monthlyRows);
+  XLSX.utils.book_append_sheet(wb, ws3, '3_Monthly_Metrics');
+
+  // Sheet 4: Exit Reasons
+  const exitRows = dataset.exitReasons.map((r) => ({
+    Plant: r.plant,
+    Reason_EN: r.reasonEn,
+    Reason_VI: r.reasonVi,
+    Q1: r.q1,
+    Q2: r.q2,
+    Q3: r.q3,
+    Q4: r.q4,
+  }));
+  const ws4 = XLSX.utils.json_to_sheet(exitRows);
+  XLSX.utils.book_append_sheet(wb, ws4, '4_Exit_Reasons');
+
+  // Sheet 5: Volume Summary
+  const volRows = dataset.volumeSummary.map((v) => ({
+    Plant: v.plant,
+    Volume_2024: v.volume2024,
+    Volume_2025: v.volume2025,
+    Volume_06_2026: v.volumeJun2026,
+    Volume_11_2026: v.volumeNov2026,
+  }));
+  const ws5 = XLSX.utils.json_to_sheet(volRows);
+  XLSX.utils.book_append_sheet(wb, ws5, '5_Volume_Summary');
+
+  XLSX.writeFile(wb, 'FPP_Workforce_Template.xlsx');
+}
+
+export interface ParseResult {
+  dataset: WorkforceDataset;
+  importedSheets: string[];
+  warnings: string[];
+}
+
+export function parseWorkbookBuffer(
+  buffer: ArrayBuffer,
+  fallbackDataset: WorkforceDataset,
+  sourceLabel: string,
+  isCsv = false
+): ParseResult {
+  const wb = isCsv
+    ? XLSX.read(new TextDecoder('utf-8').decode(buffer), { type: 'string' })
+    : XLSX.read(buffer, { type: 'array' });
+
+  const importedSheets: string[] = [];
+  const warnings: string[] = [];
+
+  let floorplanZones: FloorplanZoneRow[] = fallbackDataset.floorplanZones;
+  let areaStandards: AreaStandardRow[] = fallbackDataset.areaStandards;
+  let monthlyMetrics: MonthlyMetricRow[] = fallbackDataset.monthlyMetrics;
+  let exitReasons: ExitReasonRow[] = fallbackDataset.exitReasons;
+  let volumeSummary: PlantVolumeSummary[] = fallbackDataset.volumeSummary;
+
+  const findSheet = (keywords: string[]) =>
+    wb.SheetNames.find((name) =>
+      keywords.some((k) => name.toLowerCase().includes(k.toLowerCase()))
+    );
+
+  // If single CSV uploaded, auto-detect sheet type by header columns
+  if (wb.SheetNames.length === 1) {
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]]);
+    if (rows.length === 0) {
+      throw new Error('File không có dữ liệu dòng nào.');
+    }
+    const keys = Object.keys(rows[0]).map((k) => k.toLowerCase());
+    if (keys.some((k) => k.includes('std_manpower') || k.includes('turnover_rate'))) {
+      areaStandards = mapAreaStdRows(rows);
+      importedSheets.push('2_Area_STD_Turnover');
+    } else if (keys.some((k) => k.includes('monthindex') || k.includes('quit_job'))) {
+      monthlyMetrics = mapMonthlyRows(rows);
+      importedSheets.push('3_Monthly_Metrics');
+    } else if (keys.some((k) => k.includes('reason_en') || k.includes('q1'))) {
+      exitReasons = mapExitRows(rows);
+      importedSheets.push('4_Exit_Reasons');
+    } else if (keys.some((k) => k.includes('zonename') || k.includes('staff_11_2026'))) {
+      floorplanZones = mapFloorplanRows(rows);
+      importedSheets.push('1_Floorplan_Manpower');
+    } else {
+      throw new Error(
+        'Không nhận diện được cấu trúc cột. Vui lòng tải file Excel mẫu để kiểm tra tên cột chuẩn.'
+      );
+    }
+  } else {
+    const s1 = findSheet(['1_floorplan', 'floorplan']);
+    if (s1) {
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[s1]);
+      if (rows.length > 0) {
+        floorplanZones = mapFloorplanRows(rows);
+        importedSheets.push(s1);
+      }
+    }
+
+    const s2 = findSheet(['2_area', 'area_std', 'std_turnover']);
+    if (s2) {
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[s2]);
+      if (rows.length > 0) {
+        areaStandards = mapAreaStdRows(rows);
+        importedSheets.push(s2);
+      }
+    }
+
+    const s3 = findSheet(['3_monthly', 'monthly']);
+    if (s3) {
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[s3]);
+      if (rows.length > 0) {
+        monthlyMetrics = mapMonthlyRows(rows);
+        importedSheets.push(s3);
+      }
+    }
+
+    const s4 = findSheet(['4_exit', 'exit_reason', 'ly_do']);
+    if (s4) {
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[s4]);
+      if (rows.length > 0) {
+        exitReasons = mapExitRows(rows);
+        importedSheets.push(s4);
+      }
+    }
+
+    const s5 = findSheet(['5_volume', 'volume']);
+    if (s5) {
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[s5]);
+      if (rows.length > 0) {
+        volumeSummary = mapVolumeRows(rows);
+        importedSheets.push(s5);
+      }
+    }
+  }
+
+  if (importedSheets.length === 0) {
+    warnings.push(
+      'Không tìm thấy tên Sheet khớp mẫu (1_Floorplan_Manpower, 2_Area_STD_Turnover, 3_Monthly_Metrics, 4_Exit_Reasons).'
+    );
+  }
+
+  return {
+    dataset: {
+      sourceLabel,
+      lastUpdated: new Date().toISOString(),
+      floorplanZones,
+      areaStandards,
+      monthlyMetrics,
+      exitReasons,
+      volumeSummary,
+    },
+    importedSheets,
+    warnings,
+  };
+}
+
+function mapFloorplanRows(rows: Record<string, unknown>[]): FloorplanZoneRow[] {
+  return rows.map((r, idx) => {
+    const plant = normalizePlant(r.Plant ?? r.plant);
+    const areaCode = normalizeAreaCode(r.AreaCode ?? r.areaCode);
+    const catRaw = String(r.GroupCategory ?? r.groupCategory ?? 'Production');
+    const groupCategory: 'Production' | 'Sanitation' | 'Support' =
+      catRaw.toLowerCase().includes('sanit')
+        ? 'Sanitation'
+        : catRaw.toLowerCase().includes('supp')
+          ? 'Support'
+          : 'Production';
+    return {
+      id: `${plant.toLowerCase()}-imported-${idx}`,
+      plant,
+      areaCode,
+      zoneName: String(r.ZoneName ?? r.zoneName ?? areaCode),
+      groupCategory,
+      staff2024: num(r.Staff_2024 ?? r.staff2024),
+      worker2024: num(r.Worker_2024 ?? r.worker2024),
+      staff2025: num(r.Staff_2025 ?? r.staff2025),
+      worker2025: num(r.Worker_2025 ?? r.worker2025),
+      staffJun2026: num(r.Staff_06_2026 ?? r.staffJun2026),
+      workerJun2026: num(r.Worker_06_2026 ?? r.workerJun2026),
+      staffNov2026: num(r.Staff_11_2026 ?? r.staffNov2026),
+      workerNov2026: num(r.Worker_11_2026 ?? r.workerNov2026),
+    };
+  });
+}
+
+function mapAreaStdRows(rows: Record<string, unknown>[]): AreaStandardRow[] {
+  return rows.map((r) => ({
+    plant: normalizePlant(r.Plant ?? r.plant),
+    areaCode: normalizeAreaCode(r.AreaCode ?? r.areaCode),
+    areaLabel: String(r.AreaLabel ?? r.areaLabel ?? r.AreaCode ?? ''),
+    actManpower: num(r.Act_Manpower ?? r.actManpower),
+    stdManpower2027: num(r.STD_Manpower_2027 ?? r.stdManpower2027),
+    turnoverRateNov: num(r.Turnover_Rate_Nov_Pct ?? r.turnoverRateNov),
+    quitCountNov: num(r.Quit_Count_Nov ?? r.quitCountNov),
+  }));
+}
+
+function mapMonthlyRows(rows: Record<string, unknown>[]): MonthlyMetricRow[] {
+  return rows.map((r, idx) => ({
+    plant: normalizePlant(r.Plant ?? r.plant),
+    monthIndex: num(r.MonthIndex ?? r.monthIndex, (idx % 11) + 1),
+    monthLabel: String(r.MonthLabel ?? r.monthLabel ?? `T${(idx % 11) + 1}`),
+    manpowerActual: num(r.Manpower_Actual ?? r.manpowerActual),
+    manpowerBudget: num(r.Manpower_Budget ?? r.manpowerBudget),
+    quitJob: num(r.Quit_Job ?? r.quitJob),
+    turnoverTarget: num(r.Turnover_Target_Pct ?? r.turnoverTarget, 5.0),
+    productionTon: num(r.Production_Ton ?? r.productionTon),
+    skuCount: num(r.SKU_Count ?? r.skuCount),
+    utilizationPct: num(r.Utilization_Pct ?? r.utilizationPct, 90),
+    note: String(r.Note ?? r.note ?? ''),
+  }));
+}
+
+function mapExitRows(rows: Record<string, unknown>[]): ExitReasonRow[] {
+  return rows.map((r) => ({
+    plant: normalizePlant(r.Plant ?? r.plant),
+    reasonEn: String(r.Reason_EN ?? r.reasonEn ?? 'Other'),
+    reasonVi: String(r.Reason_VI ?? r.reasonVi ?? r.Reason_EN ?? 'Khác'),
+    q1: num(r.Q1 ?? r.q1),
+    q2: num(r.Q2 ?? r.q2),
+    q3: num(r.Q3 ?? r.q3),
+    q4: num(r.Q4 ?? r.q4),
+  }));
+}
+
+function mapVolumeRows(rows: Record<string, unknown>[]): PlantVolumeSummary[] {
+  return rows.map((r) => ({
+    plant: normalizePlant(r.Plant ?? r.plant),
+    volume2024: num(r.Volume_2024 ?? r.volume2024),
+    volume2025: num(r.Volume_2025 ?? r.volume2025),
+    volumeJun2026: num(r.Volume_06_2026 ?? r.volumeJun2026),
+    volumeNov2026: num(r.Volume_11_2026 ?? r.volumeNov2026),
+  }));
+}

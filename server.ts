@@ -1,0 +1,260 @@
+import 'dotenv/config';
+import express from 'express';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+app.use(express.json({ limit: '5mb' }));
+
+// SSRF-safe Google Sheets URL parser & multi-format fetcher
+function extractGoogleSheetInfo(rawUrl: string): {
+  kind: 'xlsx_export' | 'csv_direct';
+  fetchUrl: string;
+  sheetId?: string;
+} | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== 'https:') return null;
+  if (parsed.hostname !== 'docs.google.com') return null;
+
+  // Handle "Publish to web" CSV URL: .../spreadsheets/d/e/2PACX-.../pub?output=csv
+  if (parsed.pathname.includes('/spreadsheets/d/e/') && parsed.searchParams.get('output') === 'csv') {
+    return { kind: 'csv_direct', fetchUrl: parsed.toString() };
+  }
+
+  // Handle standard Google Sheets URL: https://docs.google.com/spreadsheets/d/{ID}/edit...
+  const match = parsed.pathname.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+  if (!match) return null;
+  const sheetId = match[1];
+
+  // If user explicitly passed export?format=csv, honor CSV; otherwise export entire multi-sheet XLSX
+  if (parsed.pathname.endsWith('/export') && parsed.searchParams.get('format') === 'csv') {
+    return { kind: 'csv_direct', fetchUrl: parsed.toString(), sheetId };
+  }
+
+  return {
+    kind: 'xlsx_export',
+    sheetId,
+    fetchUrl: `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=xlsx`,
+  };
+}
+
+app.post('/api/gsheet-sync', async (req, res) => {
+  try {
+    const { url } = req.body as { url?: string };
+    if (!url || typeof url !== 'string') {
+      return res.status(400).json({ error: 'Vui lòng nhập đường dẫn Google Sheets hợp lệ.' });
+    }
+
+    const info = extractGoogleSheetInfo(url);
+    if (!info) {
+      return res.status(400).json({
+        error:
+          'URL không hợp lệ. Hãy dùng link Google Sheets dạng https://docs.google.com/spreadsheets/d/... (đã bật quyền Xem cho người có liên kết).',
+      });
+    }
+
+    const upstream = await fetch(info.fetchUrl, {
+      redirect: 'follow',
+      headers: {
+        'User-Agent': 'FPP-Workforce-Dashboard/1.0',
+      },
+    });
+
+    if (!upstream.ok) {
+      return res.status(upstream.status === 401 || upstream.status === 403 ? 403 : 502).json({
+        error:
+          'Không thể truy cập Google Sheet. Hãy đảm bảo file đã bật chế độ "Bất kỳ ai có đường liên kết đều có thể xem" (Anyone with the link - Viewer).',
+      });
+    }
+
+    const contentType = upstream.headers.get('content-type') || '';
+    if (contentType.includes('text/html')) {
+      return res.status(403).json({
+        error:
+          'Google Sheet đang yêu cầu đăng nhập. Vui lòng chia sẻ chế độ công khai "Anyone with the link can view" hoặc Publish to web.',
+      });
+    }
+
+    const arrayBuffer = await upstream.arrayBuffer();
+    const base64 = Buffer.from(arrayBuffer).toString('base64');
+
+    return res.json({
+      kind: info.kind,
+      sheetId: info.sheetId ?? null,
+      dataBase64: base64,
+      syncedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    console.error('Google Sheets sync error:', err);
+    return res.status(500).json({
+      error: err instanceof Error ? err.message : 'Lỗi máy chủ khi đồng bộ Google Sheets.',
+    });
+  }
+});
+
+function parseGeminiErrorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err ?? 'Lỗi kết nối Gemini API');
+  try {
+    const outer = JSON.parse(raw);
+    const innerMsg = outer?.error?.message;
+    if (typeof innerMsg === 'string') {
+      try {
+        const inner = JSON.parse(innerMsg);
+        if (inner?.error?.message) return inner.error.message;
+      } catch {
+        return innerMsg;
+      }
+    }
+  } catch {
+    // not JSON
+  }
+  return raw;
+}
+
+app.post('/api/chat', async (req, res) => {
+  try {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      return res.status(500).json({
+        error:
+          'Chưa cấu hình GEMINI_API_KEY trong Settings > Secrets. Vui lòng kiểm tra lại cấu hình Secret.',
+      });
+    }
+
+    const { messages, contextSnapshot, plantFilter, areaFilter } = req.body as {
+      messages?: Array<{ role: 'user' | 'assistant'; content: string }>;
+      contextSnapshot?: unknown;
+      plantFilter?: string;
+      areaFilter?: string;
+    };
+
+    if (!Array.isArray(messages) || messages.length === 0) {
+      return res.status(400).json({ error: 'Thiếu nội dung câu hỏi.' });
+    }
+
+    // Ensure conversation turns sent to Gemini start with a 'user' message
+    const trimmed = messages.slice(-8);
+    const firstUserIdx = trimmed.findIndex((m) => m.role === 'user');
+    const validTurns = firstUserIdx >= 0 ? trimmed.slice(firstUserIdx) : trimmed;
+    const recentHistory = validTurns.map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: m.content }],
+    }));
+
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        timeout: 15000,
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+
+    const systemInstruction = `Bạn là Chuyên gia Dữ liệu Nhân sự (HR Data Analyst) & IT Vận hành Nhà máy FPP (FPP1 & FPP2).
+Quy tắc BẮT BUỘC:
+1. Trả lời NHANH, súc tích, thông minh bằng tiếng Việt (tối đa 5–8 gạch đầu dòng rõ ràng).
+2. Mọi con số (số người, %, Diff, tấn/tháng, Q1–Q4) PHẢI khớp 100% với JSON ngữ cảnh bên dưới. Tuyệt đối không ước lượng hay tự bịa số.
+3. Bộ lọc đang xem: Nhà máy="${plantFilter || 'ALL'}", Khu vực="${areaFilter || 'ALL'}". JSON đã bao gồm cả tổng hợp Cả xưởng, FPP1, FPP2 và chi tiết từng khu vực.
+4. Chủ động chỉ ra bất thường (ví dụ: Turnover > KPI 5%, khu vực thiếu định biên STD 2027, biến động thực tập sinh tháng 7) và đề xuất 1–2 hành động thực tế.
+
+DỮ LIỆU CHÍNH XÁC (JSON):
+${JSON.stringify(contextSnapshot ?? {})}`;
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+
+    const modelAttempts: Array<{ model: string; thinkingLevel?: ThinkingLevel }> = [
+      { model: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL },
+      { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW },
+    ];
+
+    let succeeded = false;
+    const attemptErrors: string[] = [];
+
+    for (const attempt of modelAttempts) {
+      const t0 = Date.now();
+      try {
+        const stream = await ai.models.generateContentStream({
+          model: attempt.model,
+          contents: recentHistory,
+          config: {
+            systemInstruction,
+            ...(attempt.thinkingLevel
+              ? { thinkingConfig: { thinkingLevel: attempt.thinkingLevel } }
+              : {}),
+          },
+        });
+
+        for await (const chunk of stream) {
+          const text = chunk.text;
+          if (text) {
+            res.write(`data: ${JSON.stringify({ delta: text })}\n\n`);
+          }
+        }
+        console.log(`Gemini ${attempt.model} streamed OK in ${Date.now() - t0}ms`);
+        succeeded = true;
+        break;
+      } catch (err) {
+        const em = `${attempt.model} (${Date.now() - t0}ms): ${parseGeminiErrorMessage(err)}`;
+        attemptErrors.push(em);
+        console.warn('Gemini attempt failed:', em);
+      }
+    }
+
+    if (!succeeded) {
+      res.write(
+        `data: ${JSON.stringify({ error: `AI tạm thời quá tải hoặc gặp lỗi: ${attemptErrors.join(' | ')}` })}\n\n`
+      );
+      return res.end();
+    }
+
+    res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+    return res.end();
+  } catch (err: unknown) {
+    console.error('Gemini chat error:', err);
+    const message = parseGeminiErrorMessage(err);
+    if (!res.headersSent) {
+      return res.status(500).json({ error: `Không thể xử lý yêu cầu AI: ${message}` });
+    }
+    res.write(`data: ${JSON.stringify({ error: message })}\n\n`);
+    return res.end();
+  }
+});
+
+async function startServer() {
+  const PORT = 3000;
+
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.resolve(__dirname, 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`FPP Workforce Analytics server running at http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer();
