@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { issueSessionToken, verifyLoginCredentials } from '../_authCore';
+import { issueSessionToken, verifyLoginCredentials } from '../_authCore.mjs';
 
 interface VercelRequest extends IncomingMessage {
   body?: unknown;
@@ -35,7 +35,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const check = verifyLoginCredentials(username, password);
     if (!check.ok) {
-      return res.status(401).json({ error: check.error });
+      return res.status(401).json({ error: check.error, code: check.code });
     }
 
     const token = issueSessionToken(username);

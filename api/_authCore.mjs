@@ -1,17 +1,12 @@
 import crypto from 'node:crypto';
-import type { IncomingMessage } from 'node:http';
 
-interface ClaimedAdminRecord {
-  username: string;
-  salt: string;
-  hashHex: string;
-}
+/** @typedef {{ username: string; salt: string; hashHex: string }} ClaimedAdminRecord */
 
-// In-memory store for first-run claim when ADMIN_PASSWORD env var is unset
-let claimedAdmin: ClaimedAdminRecord | null = null;
+/** @type {ClaimedAdminRecord | null} */
+let claimedAdmin = null;
 const ephemeralFallbackSecret = crypto.randomBytes(32).toString('hex');
 
-function getSessionSigningKey(): string {
+function getSessionSigningKey() {
   if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim()) {
     return process.env.SESSION_SECRET.trim();
   }
@@ -22,11 +17,19 @@ function getSessionSigningKey(): string {
   return ephemeralFallbackSecret;
 }
 
-function hashPassword(password: string, saltHex: string): Buffer {
+/**
+ * @param {string} password
+ * @param {string} saltHex
+ */
+function hashPassword(password, saltHex) {
   return crypto.scryptSync(password, Buffer.from(saltHex, 'hex'), 64);
 }
 
-function safeEqualStrings(a: string, b: string): boolean {
+/**
+ * @param {string} a
+ * @param {string} b
+ */
+function safeEqualStrings(a, b) {
   const bufA = Buffer.from(a, 'utf8');
   const bufB = Buffer.from(b, 'utf8');
   if (bufA.length !== bufB.length) return false;
@@ -46,10 +49,11 @@ export function getAuthStatus() {
   };
 }
 
-export function claimFirstRunAdmin(username: string, password: string): {
-  ok: boolean;
-  error?: string;
-} {
+/**
+ * @param {string} username
+ * @param {string} password
+ */
+export function claimFirstRunAdmin(username, password) {
   const envPassword = process.env.ADMIN_PASSWORD?.trim();
   if (envPassword && envPassword.length > 0) {
     return {
@@ -63,8 +67,8 @@ export function claimFirstRunAdmin(username: string, password: string): {
       error: 'Tài khoản quản trị đã được kích hoạt trước đó. Vui lòng đăng nhập.',
     };
   }
-  const cleanUser = username.trim();
-  if (!cleanUser || password.length < 4) {
+  const cleanUser = String(username || '').trim();
+  if (!cleanUser || String(password || '').length < 4) {
     return {
       ok: false,
       error: 'Tên đăng nhập không hợp lệ hoặc mật khẩu phải từ 4 ký tự trở lên.',
@@ -81,17 +85,18 @@ export function claimFirstRunAdmin(username: string, password: string): {
   return { ok: true };
 }
 
-export function verifyLoginCredentials(username: string, password: string): {
-  ok: boolean;
-  error?: string;
-} {
-  const cleanUser = username.trim();
+/**
+ * @param {string} username
+ * @param {string} password
+ */
+export function verifyLoginCredentials(username, password) {
+  const cleanUser = String(username || '').trim();
   const envPassword = process.env.ADMIN_PASSWORD?.trim();
   const envUser = process.env.ADMIN_USERNAME?.trim() || 'admin';
 
   if (envPassword && envPassword.length > 0) {
     const userMatch = safeEqualStrings(cleanUser, envUser);
-    const passMatch = safeEqualStrings(password, envPassword);
+    const passMatch = safeEqualStrings(String(password || ''), envPassword);
     if (!userMatch || !passMatch) {
       return { ok: false, error: 'Sai tên đăng nhập hoặc mật khẩu.' };
     }
@@ -101,12 +106,14 @@ export function verifyLoginCredentials(username: string, password: string): {
   if (!claimedAdmin) {
     return {
       ok: false,
-      error: 'Hệ thống chưa thiết lập mật khẩu lần đầu. Vui lòng thiết lập tài khoản Admin.',
+      code: 'setup_required',
+      error:
+        'Chưa cấu hình mật khẩu trên máy chủ (ADMIN_USERNAME & ADMIN_PASSWORD). Vui lòng kích hoạt lần đầu hoặc thiết lập biến môi trường.',
     };
   }
 
   const userMatch = safeEqualStrings(cleanUser, claimedAdmin.username);
-  const candidate = hashPassword(password, claimedAdmin.salt);
+  const candidate = hashPassword(String(password || ''), claimedAdmin.salt);
   const stored = Buffer.from(claimedAdmin.hashHex, 'hex');
   const passMatch = candidate.length === stored.length && crypto.timingSafeEqual(candidate, stored);
 
@@ -116,11 +123,14 @@ export function verifyLoginCredentials(username: string, password: string): {
   return { ok: true };
 }
 
-export function issueSessionToken(username: string): string {
+/**
+ * @param {string} username
+ */
+export function issueSessionToken(username) {
   const payloadObj = {
-    sub: username.trim(),
+    sub: String(username || '').trim(),
     iat: Date.now(),
-    exp: Date.now() + 12 * 60 * 60 * 1000, // 12 hours
+    exp: Date.now() + 12 * 60 * 60 * 1000,
   };
   const payloadB64 = Buffer.from(JSON.stringify(payloadObj), 'utf8').toString('base64url');
   const sig = crypto
@@ -130,10 +140,10 @@ export function issueSessionToken(username: string): string {
   return `${payloadB64}.${sig}`;
 }
 
-export function verifyBearerToken(req: IncomingMessage): {
-  valid: boolean;
-  username?: string;
-} {
+/**
+ * @param {import('node:http').IncomingMessage} req
+ */
+export function verifyBearerToken(req) {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return { valid: false };
@@ -153,10 +163,7 @@ export function verifyBearerToken(req: IncomingMessage): {
   }
 
   try {
-    const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
-      sub?: string;
-      exp?: number;
-    };
+    const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
     if (!parsed.sub || !parsed.exp || Date.now() > parsed.exp) {
       return { valid: false };
     }

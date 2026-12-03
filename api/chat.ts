@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
-import { verifyBearerToken } from './_authCore';
+import { verifyBearerToken } from './_authCore.mjs';
 
 interface VercelRequest extends IncomingMessage {
   body?: unknown;

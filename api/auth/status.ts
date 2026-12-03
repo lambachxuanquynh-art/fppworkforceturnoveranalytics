@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { getAuthStatus, verifyBearerToken } from '../_authCore';
+import { getAuthStatus, verifyBearerToken } from '../_authCore.mjs';
 
 interface VercelResponse extends ServerResponse {
   status(code: number): VercelResponse;

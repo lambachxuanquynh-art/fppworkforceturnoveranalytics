@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { verifyBearerToken } from './_authCore';
+import { verifyBearerToken } from './_authCore.mjs';
 
 interface VercelRequest extends IncomingMessage {
   body?: unknown;

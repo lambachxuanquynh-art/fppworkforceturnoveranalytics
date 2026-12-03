@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { claimFirstRunAdmin, issueSessionToken } from '../_authCore';
+import { claimFirstRunAdmin, issueSessionToken } from '../_authCore.mjs';
 
 interface VercelRequest extends IncomingMessage {
   body?: unknown;

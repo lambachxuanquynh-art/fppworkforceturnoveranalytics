@@ -26,7 +26,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
       .then(async (res) => {
         const text = await res.text();
         if (!res.ok) {
-          throw new Error('Không thể kiểm tra trạng thái xác thực máy chủ.');
+          throw new Error(`HTTP ${res.status}: ${text.slice(0, 120)}`);
         }
         return JSON.parse(text) as AuthStatusResponse;
       })
@@ -37,10 +37,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
           setUsername(data.expectedUsername);
         }
       })
-      .catch(() => {
+      .catch((err) => {
         if (!active) return;
         setSetupRequired(false);
-        setError('Không thể kết nối dịch vụ đăng nhập máy chủ (/api/auth/status).');
+        const detail = err instanceof Error ? err.message : '';
+        setError(
+          `Không thể kết nối dịch vụ đăng nhập máy chủ (/api/auth/status). ${detail}`
+        );
       })
       .finally(() => {
         if (active) setStatusLoading(false);
@@ -68,14 +71,22 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
       });
 
       const raw = await res.text();
-      let json: { token?: string; username?: string; error?: string } = {};
+      let json: { token?: string; username?: string; error?: string; code?: string } = {};
       try {
-        json = JSON.parse(raw) as { token?: string; username?: string; error?: string };
+        json = JSON.parse(raw) as {
+          token?: string;
+          username?: string;
+          error?: string;
+          code?: string;
+        };
       } catch {
-        throw new Error('Máy chủ xác thực không phản hồi JSON hợp lệ.');
+        throw new Error(`Máy chủ xác thực không phản hồi JSON hợp lệ (HTTP ${res.status}).`);
       }
 
       if (!res.ok || !json.token) {
+        if (json.code === 'setup_required') {
+          setSetupRequired(true);
+        }
         throw new Error(json.error || 'Đăng nhập thất bại.');
       }
 

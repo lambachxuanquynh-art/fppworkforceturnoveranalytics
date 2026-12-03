@@ -9,7 +9,7 @@ import {
   issueSessionToken,
   verifyBearerToken,
   verifyLoginCredentials,
-} from './api/_authCore';
+} from './api/_authCore.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -85,7 +85,7 @@ app.post('/api/auth/login', (req, res) => {
   const cleanPass = typeof password === 'string' ? password : '';
   const check = verifyLoginCredentials(cleanUser, cleanPass);
   if (!check.ok) {
-    return res.status(401).json({ error: check.error });
+    return res.status(401).json({ error: check.error, code: check.code });
   }
   const token = issueSessionToken(cleanUser);
   return res.json({ token, username: cleanUser });
