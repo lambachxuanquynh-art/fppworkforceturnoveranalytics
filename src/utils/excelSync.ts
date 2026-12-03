@@ -3,16 +3,20 @@ import type {
   AreaCode,
   AreaStandardRow,
   ConcretePlant,
+  ContractorDailyRow,
+  CpRecruitmentRow,
   ExitReasonRow,
   FloorplanZoneRow,
   MonthlyMetricRow,
   PlantVolumeSummary,
   WorkforceDataset,
 } from '../types/workforce';
+import { DEFAULT_CONTRACTOR_DAILY, DEFAULT_CP_RECRUITMENT } from '../data/defaultWorkforceData';
 
 function normalizePlant(val: unknown): ConcretePlant {
   const s = String(val ?? '').trim().toUpperCase();
-  return s === 'FPP2' ? 'FPP2' : 'FPP1';
+  if (s === 'FPP2' || s.includes('FURTHER 2') || s === 'F2') return 'FPP2';
+  return 'FPP1';
 }
 
 const VALID_AREAS = new Set<Exclude<AreaCode, 'ALL'>>([
@@ -68,7 +72,7 @@ export function downloadSampleExcelTemplate(dataset: WorkforceDataset) {
     {
       Muc: '2. Cach dung voi Excel',
       Chi_Tiet:
-        'Chinh sua truc tiep cac Sheet 1 -> 5 (giu nguyen ten cot va ten Sheet), sau do tai len Dashboard bang nut "Tai file Excel (.xlsx)".',
+        'Chinh sua truc tiep cac Sheet 1 -> 7 (giu nguyen ten cot va ten Sheet), sau do tai len Dashboard bang nut "Tai len Excel / CSV".',
     },
     {
       Muc: '3. Cach link Google Sheets',
@@ -77,12 +81,17 @@ export function downloadSampleExcelTemplate(dataset: WorkforceDataset) {
     },
     {
       Muc: '4. Ma nha may (Plant)',
-      Chi_Tiet: 'Chi nhap FPP1 hoac FPP2.',
+      Chi_Tiet: 'Chi nhap FPP1 hoac FPP2 (hoac Further 1 / Further 2 o Sheet 7_CP_Recruitment).',
     },
     {
       Muc: '5. Ma khu vuc (AreaCode)',
       Chi_Tiet:
         'PREPARATION, TUMBLER, PACKING, IQF, CARTONING, SA_LOWRISK, SA_HIGHRISK, INGREDIENT, PREMIX, ADMIN',
+    },
+    {
+      Muc: '6. Nha thau & Tuyen dung CP',
+      Chi_Tiet:
+        'Sheet 6_Contractor_Daily (Nhan Duc Phat FPP1, Thien An FPP1, Thien An FPP2 theo Ngay/Dem & OT) va Sheet 7_CP_Recruitment (Further 1, Further 2).',
     },
   ];
   const wsGuide = XLSX.utils.json_to_sheet(guideRows);
@@ -161,6 +170,65 @@ export function downloadSampleExcelTemplate(dataset: WorkforceDataset) {
   const ws5 = XLSX.utils.json_to_sheet(volRows);
   XLSX.utils.book_append_sheet(wb, ws5, '5_Volume_Summary');
 
+  // Sheet 6: Contractor Daily Attendance & OT (Image 1)
+  const contractorSource =
+    dataset.contractorDaily && dataset.contractorDaily.length > 0
+      ? dataset.contractorDaily
+      : DEFAULT_CONTRACTOR_DAILY ?? [];
+  const contractorRows = contractorSource.map((c) => {
+    const tongNguoi =
+      c.ndpFpp1DayPeople +
+      c.ndpFpp1NightPeople +
+      c.taFpp1DayPeople +
+      c.taFpp1NightPeople +
+      c.taFpp2DayPeople +
+      c.taFpp2NightPeople;
+    const tongOt = Number(
+      (
+        c.ndpFpp1DayOt +
+        c.ndpFpp1NightOt +
+        c.taFpp1DayOt +
+        c.taFpp1NightOt +
+        c.taFpp2DayOt +
+        c.taFpp2NightOt
+      ).toFixed(1)
+    );
+    return {
+      Ngay: c.date,
+      NDP_FPP1_Ngay_Nguoi: c.ndpFpp1DayPeople,
+      NDP_FPP1_Ngay_OT: c.ndpFpp1DayOt,
+      NDP_FPP1_Dem_Nguoi: c.ndpFpp1NightPeople,
+      NDP_FPP1_Dem_OT: c.ndpFpp1NightOt,
+      ThienAn_FPP1_Ngay_Nguoi: c.taFpp1DayPeople,
+      ThienAn_FPP1_Ngay_OT: c.taFpp1DayOt,
+      ThienAn_FPP1_Dem_Nguoi: c.taFpp1NightPeople,
+      ThienAn_FPP1_Dem_OT: c.taFpp1NightOt,
+      ThienAn_FPP2_Ngay_Nguoi: c.taFpp2DayPeople,
+      ThienAn_FPP2_Ngay_OT: c.taFpp2DayOt,
+      ThienAn_FPP2_Dem_Nguoi: c.taFpp2NightPeople,
+      ThienAn_FPP2_Dem_OT: c.taFpp2NightOt,
+      Tong_Nguoi: tongNguoi,
+      Tong_OT_Gio: tongOt,
+    };
+  });
+  const ws6 = XLSX.utils.json_to_sheet(contractorRows);
+  XLSX.utils.book_append_sheet(wb, ws6, '6_Contractor_Daily');
+
+  // Sheet 7: CP Recruitment & Resign (Image 2)
+  const cpSource =
+    dataset.cpRecruitment && dataset.cpRecruitment.length > 0
+      ? dataset.cpRecruitment
+      : DEFAULT_CP_RECRUITMENT ?? [];
+  const cpRows = cpSource.map((r) => ({
+    Plant: r.plant,
+    Further_Label: r.plant === 'FPP1' ? 'Further 1' : 'Further 2',
+    Date: r.date,
+    Recruited_By_CP: r.recruitedByCp,
+    Resign_Not_Coming: r.resignOrNotComing,
+  }));
+  const ws7 = XLSX.utils.json_to_sheet(cpRows);
+  XLSX.utils.book_append_sheet(wb, ws7, '7_CP_Recruitment');
+
   XLSX.writeFile(wb, 'FPP_Workforce_Template.xlsx');
 }
 
@@ -175,7 +243,9 @@ export type SheetTableKind =
   | 'area_std'
   | 'monthly'
   | 'exit_reasons'
-  | 'volume';
+  | 'volume'
+  | 'contractor_daily'
+  | 'cp_recruitment';
 
 export function detectSheetTableKind(rows: Record<string, unknown>[]): SheetTableKind | null {
   if (rows.length === 0) return null;
@@ -194,6 +264,20 @@ export function detectSheetTableKind(rows: Record<string, unknown>[]): SheetTabl
   }
   if (keys.some((k) => k.includes('volume_2024') || k.includes('volume_11_2026'))) {
     return 'volume';
+  }
+  if (
+    keys.some(
+      (k) =>
+        k.includes('ndp_fpp1') ||
+        k.includes('thienan_fpp1') ||
+        k.includes('nđp -') ||
+        k.includes('thiên ân')
+    )
+  ) {
+    return 'contractor_daily';
+  }
+  if (keys.some((k) => k.includes('recruited_by_cp') || k.includes('resign_not_coming'))) {
+    return 'cp_recruitment';
   }
   return null;
 }
@@ -216,6 +300,10 @@ export function buildDatasetFromSheetRows(
   let monthlyMetrics: MonthlyMetricRow[] = fallbackDataset.monthlyMetrics;
   let exitReasons: ExitReasonRow[] = fallbackDataset.exitReasons;
   let volumeSummary: PlantVolumeSummary[] = fallbackDataset.volumeSummary;
+  let contractorDaily: ContractorDailyRow[] =
+    fallbackDataset.contractorDaily ?? DEFAULT_CONTRACTOR_DAILY ?? [];
+  let cpRecruitment: CpRecruitmentRow[] =
+    fallbackDataset.cpRecruitment ?? DEFAULT_CP_RECRUITMENT ?? [];
 
   const appliedKinds = new Set<SheetTableKind>();
 
@@ -244,12 +332,20 @@ export function buildDatasetFromSheetRows(
       volumeSummary = mapVolumeRows(table.rows);
       appliedKinds.add(kind);
       importedSheets.push(table.sheetName || '5_Volume_Summary');
+    } else if (kind === 'contractor_daily') {
+      contractorDaily = mapContractorDailyRows(table.rows);
+      appliedKinds.add(kind);
+      importedSheets.push(table.sheetName || '6_Contractor_Daily');
+    } else if (kind === 'cp_recruitment') {
+      cpRecruitment = mapCpRecruitmentRows(table.rows);
+      appliedKinds.add(kind);
+      importedSheets.push(table.sheetName || '7_CP_Recruitment');
     }
   }
 
   if (importedSheets.length === 0) {
     warnings.push(
-      'Không tìm thấy cấu trúc cột khớp mẫu (1_Floorplan_Manpower, 2_Area_STD_Turnover, 3_Monthly_Metrics, 4_Exit_Reasons, 5_Volume_Summary).'
+      'Không tìm thấy cấu trúc cột khớp mẫu (Sheet 1 -> 7).'
     );
   }
 
@@ -262,6 +358,8 @@ export function buildDatasetFromSheetRows(
       monthlyMetrics,
       exitReasons,
       volumeSummary,
+      contractorDaily,
+      cpRecruitment,
     },
     importedSheets,
     warnings,
@@ -286,6 +384,10 @@ export function parseWorkbookBuffer(
   let monthlyMetrics: MonthlyMetricRow[] = fallbackDataset.monthlyMetrics;
   let exitReasons: ExitReasonRow[] = fallbackDataset.exitReasons;
   let volumeSummary: PlantVolumeSummary[] = fallbackDataset.volumeSummary;
+  let contractorDaily: ContractorDailyRow[] =
+    fallbackDataset.contractorDaily ?? DEFAULT_CONTRACTOR_DAILY ?? [];
+  let cpRecruitment: CpRecruitmentRow[] =
+    fallbackDataset.cpRecruitment ?? DEFAULT_CP_RECRUITMENT ?? [];
 
   const findSheet = (keywords: string[]) =>
     wb.SheetNames.find((name) =>
@@ -314,6 +416,12 @@ export function parseWorkbookBuffer(
     } else if (kind === 'volume') {
       volumeSummary = mapVolumeRows(rows);
       importedSheets.push('5_Volume_Summary');
+    } else if (kind === 'contractor_daily') {
+      contractorDaily = mapContractorDailyRows(rows);
+      importedSheets.push('6_Contractor_Daily');
+    } else if (kind === 'cp_recruitment') {
+      cpRecruitment = mapCpRecruitmentRows(rows);
+      importedSheets.push('7_CP_Recruitment');
     } else {
       throw new Error(
         'Không nhận diện được cấu trúc cột. Vui lòng tải file Excel mẫu để kiểm tra tên cột chuẩn.'
@@ -364,11 +472,29 @@ export function parseWorkbookBuffer(
         importedSheets.push(s5);
       }
     }
+
+    const s6 = findSheet(['6_contractor', 'contractor', 'nha_thau']);
+    if (s6) {
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[s6]);
+      if (rows.length > 0) {
+        contractorDaily = mapContractorDailyRows(rows);
+        importedSheets.push(s6);
+      }
+    }
+
+    const s7 = findSheet(['7_cp', 'cp_recruit', 'further']);
+    if (s7) {
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[s7]);
+      if (rows.length > 0) {
+        cpRecruitment = mapCpRecruitmentRows(rows);
+        importedSheets.push(s7);
+      }
+    }
   }
 
   if (importedSheets.length === 0) {
     warnings.push(
-      'Không tìm thấy tên Sheet khớp mẫu (1_Floorplan_Manpower, 2_Area_STD_Turnover, 3_Monthly_Metrics, 4_Exit_Reasons).'
+      'Không tìm thấy tên Sheet khớp mẫu (Sheet 1 -> 7).'
     );
   }
 
@@ -381,6 +507,8 @@ export function parseWorkbookBuffer(
       monthlyMetrics,
       exitReasons,
       volumeSummary,
+      contractorDaily,
+      cpRecruitment,
     },
     importedSheets,
     warnings,
@@ -464,4 +592,43 @@ function mapVolumeRows(rows: Record<string, unknown>[]): PlantVolumeSummary[] {
     volumeJun2026: num(r.Volume_06_2026 ?? r.volumeJun2026),
     volumeNov2026: num(r.Volume_11_2026 ?? r.volumeNov2026),
   }));
+}
+
+function mapContractorDailyRows(rows: Record<string, unknown>[]): ContractorDailyRow[] {
+  return rows
+    .filter((r) => {
+      const d = String(r.Ngay ?? r.NGÀY ?? r.Date ?? r.date ?? '').trim();
+      return d !== '' && d.toLowerCase() !== 'total' && !d.toLowerCase().includes('tổng');
+    })
+    .map((r) => ({
+      date: String(r.Ngay ?? r.NGÀY ?? r.Date ?? r.date ?? ''),
+      ndpFpp1DayPeople: num(r.NDP_FPP1_Ngay_Nguoi ?? r['NĐP - Ngày Số người']),
+      ndpFpp1DayOt: num(r.NDP_FPP1_Ngay_OT ?? r['NĐP - Ngày OT (giờ)']),
+      ndpFpp1NightPeople: num(r.NDP_FPP1_Dem_Nguoi ?? r['NĐP - Đêm Số người']),
+      ndpFpp1NightOt: num(r.NDP_FPP1_Dem_OT ?? r['NĐP - Đêm OT (giờ)']),
+      taFpp1DayPeople: num(r.ThienAn_FPP1_Ngay_Nguoi ?? r['Thiên Ân FPP1 - Ngày Số người']),
+      taFpp1DayOt: num(r.ThienAn_FPP1_Ngay_OT ?? r['Thiên Ân FPP1 - Ngày OT (giờ)']),
+      taFpp1NightPeople: num(r.ThienAn_FPP1_Dem_Nguoi ?? r['Thiên Ân FPP1 - Đêm Số người']),
+      taFpp1NightOt: num(r.ThienAn_FPP1_Dem_OT ?? r['Thiên Ân FPP1 - Đêm OT (giờ)']),
+      taFpp2DayPeople: num(r.ThienAn_FPP2_Ngay_Nguoi ?? r['Thiên Ân FPP2 - Ngày Số người']),
+      taFpp2DayOt: num(r.ThienAn_FPP2_Ngay_OT ?? r['Thiên Ân FPP2 - Ngày OT (giờ)']),
+      taFpp2NightPeople: num(r.ThienAn_FPP2_Dem_Nguoi ?? r['Thiên Ân FPP2 - Đêm Số người']),
+      taFpp2NightOt: num(r.ThienAn_FPP2_Dem_OT ?? r['Thiên Ân FPP2 - Đêm OT (giờ)']),
+    }));
+}
+
+function mapCpRecruitmentRows(rows: Record<string, unknown>[]): CpRecruitmentRow[] {
+  return rows
+    .filter((r) => {
+      const d = String(r.Date ?? r.date ?? '').trim();
+      return d.toLowerCase() !== 'total';
+    })
+    .map((r) => ({
+      plant: normalizePlant(r.Plant ?? r.plant ?? r.Further_Label),
+      date: String(r.Date ?? r.date ?? ''),
+      recruitedByCp: num(r.Recruited_By_CP ?? r['Recruited by CP'] ?? r.recruitedByCp),
+      resignOrNotComing: num(
+        r.Resign_Not_Coming ?? r['Resign/Not coming to work'] ?? r.resignOrNotComing
+      ),
+    }));
 }

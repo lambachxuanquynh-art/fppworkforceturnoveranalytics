@@ -6,7 +6,9 @@ import {
   FileDown,
   FileText,
   Filter,
+  HardHat,
   LayoutGrid,
+  LogOut,
   MapPin,
   Menu,
   Presentation,
@@ -23,10 +25,12 @@ import { FloorplanManpowerView } from './components/FloorplanManpowerView';
 import { HeadcountStdTable } from './components/HeadcountStdTable';
 import { TurnoverAnalyticsSection } from './components/TurnoverAnalyticsSection';
 import { ExitReasonsTable } from './components/ExitReasonsTable';
+import { ContractorManagementSection } from './components/ContractorManagementSection';
 import { DataConnectorPanel } from './components/DataConnectorPanel';
 import { AiChatDrawer } from './components/AiChatDrawer';
+import { LoginScreen } from './components/LoginScreen';
 
-type NavSection = 'overview' | 'floorplan' | 'turnover' | 'exit' | 'data';
+type NavSection = 'overview' | 'floorplan' | 'turnover' | 'exit' | 'contractor' | 'data';
 
 const STORAGE_KEY = 'fpp_workforce_dataset_v1';
 const GSHEET_URL_STORAGE_KEY = 'fpp_gsheet_url_v1';
@@ -52,6 +56,9 @@ export default function App() {
     }
   });
 
+  // Session token kept strictly in React memory (never persisted in localStorage/sessionStorage)
+  const [authSession, setAuthSession] = useState<{ token: string; username: string } | null>(null);
+
   const [activeTab, setActiveTab] = useState<NavSection>('overview');
   const [plantFilter, setPlantFilter] = useState<PlantId>('ALL');
   const [areaFilter, setAreaFilter] = useState<AreaCode>('ALL');
@@ -64,6 +71,7 @@ export default function App() {
   const stdSectionRef = useRef<HTMLDivElement>(null);
   const turnoverSectionRef = useRef<HTMLDivElement>(null);
   const exitSectionRef = useRef<HTMLDivElement>(null);
+  const contractorSectionRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
@@ -85,11 +93,11 @@ export default function App() {
     }
   }, [linkedSheetUrl]);
 
-  // Auto-sync when opening shared Vercel link with ?sheet=... or saved Google Sheet URL
+  // Auto-sync when authenticated and opening shared Vercel link with ?sheet=... or saved Google Sheet URL
   useEffect(() => {
-    if (!linkedSheetUrl) return;
+    if (!authSession || !linkedSheetUrl) return;
     let cancelled = false;
-    syncGoogleSheetSmart(linkedSheetUrl, dataset)
+    syncGoogleSheetSmart(linkedSheetUrl, dataset, authSession.token)
       .then((res) => {
         if (!cancelled) {
           setDataset(res.dataset);
@@ -101,9 +109,9 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-    // Run once on initial mount
+    // Run when session becomes active
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [authSession?.token]);
 
   const vm = useMemo(
     () => buildDashboardViewModel(dataset, plantFilter, areaFilter),
@@ -151,6 +159,7 @@ export default function App() {
         stdSectionRef.current,
         turnoverSectionRef.current,
         exitSectionRef.current,
+        contractorSectionRef.current,
       ].filter((el): el is HTMLDivElement => Boolean(el));
       await exportSectionsToPDF(sections, plantFilter, areaFilter);
     } catch (err) {
@@ -169,6 +178,7 @@ export default function App() {
     { id: 'floorplan', label: 'Sơ đồ nhân sự xưởng', icon: MapPin },
     { id: 'turnover', label: 'Turnover', icon: BarChart3 },
     { id: 'exit', label: 'Lý do nghỉ việc', icon: Users },
+    { id: 'contractor', label: 'Quản lý nhà thầu', icon: HardHat },
     { id: 'data', label: 'Excel & Google Sheet', icon: Database },
   ];
 
@@ -321,17 +331,38 @@ export default function App() {
         </div>
       </div>
 
-      <div className="p-4 border-t border-slate-800 text-[11px] text-slate-400 space-y-1 shrink-0">
+      <div className="p-4 border-t border-slate-800 text-[11px] text-slate-400 space-y-2 shrink-0">
         <div className="flex items-center gap-1.5 text-slate-300 font-medium truncate">
           <FileText className="w-3.5 h-3.5 shrink-0 text-slate-400" />
           <span className="truncate">{dataset.sourceLabel}</span>
         </div>
-        <div className="font-mono tabular-nums text-slate-500">
-          Cập nhật: {new Date(dataset.lastUpdated).toLocaleDateString('vi-VN')}
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-mono tabular-nums text-slate-500">
+            Cập nhật: {new Date(dataset.lastUpdated).toLocaleDateString('vi-VN')}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setAuthSession(null);
+              setChatOpen(false);
+            }}
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-300 hover:text-rose-200 whitespace-nowrap"
+          >
+            <LogOut className="w-3 h-3" />
+            Đăng xuất ({authSession?.username})
+          </button>
         </div>
       </div>
     </div>
   );
+
+  if (!authSession) {
+    return (
+      <LoginScreen
+        onAuthenticated={(token, username) => setAuthSession({ token, username })}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen flex bg-slate-50 text-slate-900">
@@ -435,6 +466,9 @@ export default function App() {
               <div ref={exitSectionRef}>
                 <ExitReasonsTable vm={vm} />
               </div>
+              <div ref={contractorSectionRef}>
+                <ContractorManagementSection vm={vm} />
+              </div>
             </>
           )}
 
@@ -454,9 +488,12 @@ export default function App() {
 
           {activeTab === 'exit' && <ExitReasonsTable vm={vm} />}
 
+          {activeTab === 'contractor' && <ContractorManagementSection vm={vm} />}
+
           {activeTab === 'data' && (
             <DataConnectorPanel
               dataset={dataset}
+              authToken={authSession.token}
               linkedSheetUrl={linkedSheetUrl}
               onLinkedSheetUrlChange={setLinkedSheetUrl}
               onDatasetChange={setDataset}
@@ -472,6 +509,7 @@ export default function App() {
         onClose={() => setChatOpen(false)}
         vm={vm}
         dataset={dataset}
+        authToken={authSession.token}
       />
     </div>
   );

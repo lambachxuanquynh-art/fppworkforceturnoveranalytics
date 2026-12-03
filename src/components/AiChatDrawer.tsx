@@ -13,6 +13,7 @@ interface AiChatDrawerProps {
   onClose: () => void;
   vm: DashboardViewModel;
   dataset: WorkforceDataset;
+  authToken: string | null;
 }
 
 const QUICK_PROMPTS = [
@@ -67,12 +68,18 @@ function renderFormattedReply(text: string) {
   });
 }
 
-export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({ open, onClose, vm, dataset }) => {
+export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
+  open,
+  onClose,
+  vm,
+  dataset,
+  authToken,
+}) => {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: 'assistant',
       content:
-        'Xin chào! Tôi là **Trợ lý AI Dữ liệu FPP**. Hãy hỏi về nhân sự khu vực, định biên STD 2027, tỷ lệ nghỉ việc FPP1/FPP2 hoặc nguyên nhân nghỉ — tôi trả lời tức thì theo đúng số liệu hiện tại.',
+        'Xin chào! Tôi là **Trợ lý AI Dữ liệu FPP**. Hãy hỏi về nhân sự khu vực, định biên STD 2027, tỷ lệ nghỉ việc FPP1/FPP2, nhà thầu hoặc tuyển dụng CP — tôi trả lời tức thì theo đúng số liệu hiện tại.',
     },
   ]);
   const [input, setInput] = useState('');
@@ -91,6 +98,20 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({ open, onClose, vm, d
         areaStandards: vm.areaStandards,
         monthlySeries: vm.monthlySeries,
         exitReasons: vm.exitReasons,
+        contractorSummary: {
+          latestDate: vm.contractor.latestDate,
+          latestTotalPeople: vm.contractor.latestTotalPeople,
+          latestTotalOt: vm.contractor.latestTotalOt,
+          avgDailyPeople: vm.contractor.avgDailyPeople,
+          totalOtHours: vm.contractor.totalOtHours,
+          ndpFpp1TotalOt: vm.contractor.ndpFpp1TotalOt,
+          taFpp1TotalOt: vm.contractor.taFpp1TotalOt,
+          taFpp2TotalOt: vm.contractor.taFpp2TotalOt,
+          cpRecruitedFpp1: vm.contractor.cpRecruitedFpp1,
+          cpResignFpp1: vm.contractor.cpResignFpp1,
+          cpRecruitedFpp2: vm.contractor.cpRecruitedFpp2,
+          cpResignFpp2: vm.contractor.cpResignFpp2,
+        },
       },
       fpp1Totals: fpp1.totals,
       fpp2Totals: fpp2.totals,
@@ -119,9 +140,13 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({ open, onClose, vm, d
     setErrorMsg(null);
 
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (authToken) {
+        headers.Authorization = `Bearer ${authToken}`;
+      }
       const res = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           messages: apiPayloadMessages,
           plantFilter: vm.plantFilter,

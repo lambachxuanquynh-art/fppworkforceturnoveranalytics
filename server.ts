@@ -3,6 +3,13 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import {
+  claimFirstRunAdmin,
+  getAuthStatus,
+  issueSessionToken,
+  verifyBearerToken,
+  verifyLoginCredentials,
+} from './api/_authCore';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -48,7 +55,47 @@ function extractGoogleSheetInfo(rawUrl: string): {
   };
 }
 
+app.get('/api/auth/status', (req, res) => {
+  const status = getAuthStatus();
+  const tokenCheck = verifyBearerToken(req);
+  return res.json({
+    ...status,
+    authenticated: tokenCheck.valid,
+    username: tokenCheck.username ?? null,
+  });
+});
+
+app.post('/api/auth/setup', (req, res) => {
+  const { username, password } = (req.body ?? {}) as { username?: string; password?: string };
+  const claimed = claimFirstRunAdmin(
+    typeof username === 'string' ? username : '',
+    typeof password === 'string' ? password : ''
+  );
+  if (!claimed.ok) {
+    return res.status(400).json({ error: claimed.error });
+  }
+  const cleanUser = (username || 'admin').trim();
+  const token = issueSessionToken(cleanUser);
+  return res.json({ token, username: cleanUser });
+});
+
+app.post('/api/auth/login', (req, res) => {
+  const { username, password } = (req.body ?? {}) as { username?: string; password?: string };
+  const cleanUser = typeof username === 'string' ? username.trim() : '';
+  const cleanPass = typeof password === 'string' ? password : '';
+  const check = verifyLoginCredentials(cleanUser, cleanPass);
+  if (!check.ok) {
+    return res.status(401).json({ error: check.error });
+  }
+  const token = issueSessionToken(cleanUser);
+  return res.json({ token, username: cleanUser });
+});
+
 app.post('/api/gsheet-sync', async (req, res) => {
+  const authCheck = verifyBearerToken(req);
+  if (!authCheck.valid) {
+    return res.status(401).json({ error: 'Vui lòng đăng nhập để đồng bộ qua máy chủ.' });
+  }
   try {
     const { url } = req.body as { url?: string };
     if (!url || typeof url !== 'string') {
@@ -122,6 +169,12 @@ function parseGeminiErrorMessage(err: unknown): string {
 }
 
 app.post('/api/chat', async (req, res) => {
+  const authCheck = verifyBearerToken(req);
+  if (!authCheck.valid) {
+    return res.status(401).json({
+      error: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.',
+    });
+  }
   try {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {

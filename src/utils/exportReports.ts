@@ -916,6 +916,216 @@ export async function exportToPPT(vm: DashboardViewModel, dataset: WorkforceData
     }
   );
 
+  // =========================================================================
+  // SLIDE 9: Contractor Daily Attendance & OT + CP Recruitment Tables
+  // =========================================================================
+  const s9 = pptx.addSlide();
+  addSlideHeader(pptx, s9, 'QUẢN LÝ NHÀ THẦU: NHÂN CÔNG, TĂNG CA & TUYỂN DỤNG CP', subtitle);
+
+  const showFpp1 = vm.plantFilter === 'ALL' || vm.plantFilter === 'FPP1';
+  const showFpp2 = vm.plantFilter === 'ALL' || vm.plantFilter === 'FPP2';
+
+  const cHeaderRow = [
+    { text: 'Ngày', options: { bold: true, fill: { color: '0F172A' }, color: 'FFFFFF' } },
+    ...(showFpp1
+      ? [
+          { text: 'NĐP FPP1\n(Người)', options: { bold: true, fill: { color: '0284C7' }, color: 'FFFFFF', align: 'right' as const } },
+          { text: 'NĐP FPP1\n(OT giờ)', options: { bold: true, fill: { color: '0284C7' }, color: 'FFFFFF', align: 'right' as const } },
+          { text: 'Thiên Ân FPP1\n(Người)', options: { bold: true, fill: { color: '0F766E' }, color: 'FFFFFF', align: 'right' as const } },
+          { text: 'Thiên Ân FPP1\n(OT giờ)', options: { bold: true, fill: { color: '0F766E' }, color: 'FFFFFF', align: 'right' as const } },
+        ]
+      : []),
+    ...(showFpp2
+      ? [
+          { text: 'Thiên Ân FPP2\n(Người)', options: { bold: true, fill: { color: '1D4ED8' }, color: 'FFFFFF', align: 'right' as const } },
+          { text: 'Thiên Ân FPP2\n(OT giờ)', options: { bold: true, fill: { color: '1D4ED8' }, color: 'FFFFFF', align: 'right' as const } },
+        ]
+      : []),
+    { text: 'TỔNG\nNGƯỜI', options: { bold: true, fill: { color: 'D97706' }, color: 'FFFFFF', align: 'right' as const } },
+    { text: 'TỔNG OT\n(GIỜ)', options: { bold: true, fill: { color: 'D97706' }, color: 'FFFFFF', align: 'right' as const } },
+  ];
+
+  const cBodyRows = vm.contractor.days.slice(-13).map((d, i) => {
+    const bg = i % 2 === 0 ? 'FFFFFF' : 'F1F5F9';
+    return [
+      { text: d.date, options: { fill: { color: bg }, bold: true } },
+      ...(showFpp1
+        ? [
+            { text: String(d.ndpFpp1People), options: { fill: { color: bg }, align: 'right' as const } },
+            { text: String(d.ndpFpp1Ot), options: { fill: { color: bg }, align: 'right' as const } },
+            { text: String(d.taFpp1People), options: { fill: { color: bg }, align: 'right' as const } },
+            { text: String(d.taFpp1Ot), options: { fill: { color: bg }, align: 'right' as const } },
+          ]
+        : []),
+      ...(showFpp2
+        ? [
+            { text: String(d.taFpp2People), options: { fill: { color: bg }, align: 'right' as const } },
+            { text: String(d.taFpp2Ot), options: { fill: { color: bg }, align: 'right' as const } },
+          ]
+        : []),
+      { text: String(d.filteredTotalPeople), options: { fill: { color: 'FEF3C7' }, bold: true, align: 'right' as const } },
+      { text: String(d.filteredTotalOt), options: { fill: { color: 'FEF3C7' }, bold: true, align: 'right' as const } },
+    ];
+  });
+
+  s9.addTable([cHeaderRow, ...cBodyRows], {
+    x: 0.4,
+    y: 0.9,
+    w: 8.6,
+    fontSize: 8.5,
+    border: { pt: 0.5, color: 'CBD5E1' },
+    rowH: 0.41,
+  });
+
+  // Right side: Contractor KPI Summary + CP Recruitment (Further 1 & 2) Table
+  s9.addText('Tuyển dụng CP & Nghỉ việc (Further 1 / Further 2)', {
+    x: 9.2,
+    y: 0.9,
+    w: 3.73,
+    h: 0.35,
+    fontSize: 11,
+    bold: true,
+    color: '0F172A',
+  });
+
+  const cpHeader = [
+    [
+      { text: 'Nhà máy / Ngày', options: { bold: true, fill: { color: '15803D' }, color: 'FFFFFF' } },
+      { text: 'Recruited\nby CP', options: { bold: true, fill: { color: '15803D' }, color: 'FFFFFF', align: 'right' as const } },
+      { text: 'Resign / Not\ncoming', options: { bold: true, fill: { color: '15803D' }, color: 'FFFFFF', align: 'right' as const } },
+    ],
+  ];
+  const cpTableRows = vm.contractor.cpRows.map((r, idx) => {
+    const bg = idx % 2 === 0 ? 'FFFFFF' : 'F0FDF4';
+    return [
+      { text: `${r.plant === 'FPP1' ? 'Further 1 (FPP1)' : 'Further 2 (FPP2)'}\n${r.date}`, options: { fill: { color: bg }, bold: true } },
+      { text: String(r.recruitedByCp), options: { fill: { color: bg }, bold: true, align: 'right' as const } },
+      { text: String(r.resignOrNotComing), options: { fill: { color: bg }, bold: true, color: r.resignOrNotComing > 0 ? 'DC2626' : '0F172A', align: 'right' as const } },
+    ];
+  });
+  const cpTotalRow = [
+    { text: 'Total', options: { fill: { color: 'DCFCE7' }, bold: true } },
+    { text: String(vm.contractor.cpRecruitedTotal), options: { fill: { color: 'DCFCE7' }, bold: true, align: 'right' as const } },
+    { text: String(vm.contractor.cpResignTotal), options: { fill: { color: 'DCFCE7' }, bold: true, align: 'right' as const } },
+  ];
+
+  s9.addTable([...cpHeader, ...cpTableRows, cpTotalRow], {
+    x: 9.2,
+    y: 1.32,
+    w: 3.73,
+    fontSize: 9.5,
+    border: { pt: 0.5, color: 'CBD5E1' },
+    rowH: 0.48,
+  });
+
+  s9.addShape(pptx.ShapeType.roundRect, {
+    x: 9.2,
+    y: 3.6,
+    w: 3.73,
+    h: 2.9,
+    fill: { color: '0F172A' },
+    line: { color: '0F172A', pt: 0 },
+    rectRadius: 0.06,
+  });
+  s9.addText(
+    [
+      { text: 'TỔNG HỢP NHÀ THẦU\n\n', options: { bold: true, fontSize: 11, color: '34D399' } },
+      { text: `Ngày gần nhất (${vm.contractor.latestDate}):\n`, options: { fontSize: 9.5, color: '94A3B8' } },
+      { text: `• Tổng người: ${vm.contractor.latestTotalPeople} người\n`, options: { fontSize: 11, bold: true, color: 'FFFFFF' } },
+      { text: `• Tổng OT: ${vm.contractor.latestTotalOt} giờ\n\n`, options: { fontSize: 11, bold: true, color: 'FBBF24' } },
+      { text: `Trung bình ngày: ${vm.contractor.avgDailyPeople} người\n`, options: { fontSize: 10, color: 'E2E8F0' } },
+      { text: `Tổng OT kỳ báo cáo: ${vm.contractor.totalOtHours.toLocaleString()} giờ`, options: { fontSize: 10, color: 'E2E8F0' } },
+    ],
+    {
+      x: 9.38,
+      y: 3.78,
+      w: 3.38,
+      h: 2.55,
+      valign: 'top',
+    }
+  );
+
+  // =========================================================================
+  // SLIDE 10: Native Editable Contractor Headcount & OT Trend Chart
+  // =========================================================================
+  const s10 = pptx.addSlide();
+  addSlideHeader(pptx, s10, 'BIỂU ĐỒ NHÂN CÔNG & TĂNG CA NHÀ THẦU THEO NGÀY (CHỈNH SỬA TRỰC TIẾP)', subtitle);
+
+  const dayLabels = vm.contractor.days.map((d) => d.date.slice(0, 5));
+  s10.addChart(
+    [
+      {
+        type: pptx.ChartType.bar,
+        data: [
+          ...(showFpp1
+            ? [
+                {
+                  name: 'NĐP FPP1 (Người)',
+                  labels: dayLabels,
+                  values: vm.contractor.days.map((d) => d.ndpFpp1People),
+                },
+                {
+                  name: 'Thiên Ân FPP1 (Người)',
+                  labels: dayLabels,
+                  values: vm.contractor.days.map((d) => d.taFpp1People),
+                },
+              ]
+            : []),
+          ...(showFpp2
+            ? [
+                {
+                  name: 'Thiên Ân FPP2 (Người)',
+                  labels: dayLabels,
+                  values: vm.contractor.days.map((d) => d.taFpp2People),
+                },
+              ]
+            : []),
+        ],
+        options: {
+          barDir: 'col',
+          barGrouping: 'stacked',
+          chartColors: showFpp1 && showFpp2 ? ['0284C7', '0F766E', '1D4ED8'] : showFpp1 ? ['0284C7', '0F766E'] : ['1D4ED8'],
+        },
+      },
+      {
+        type: pptx.ChartType.line,
+        data: [
+          {
+            name: 'Tổng OT (Giờ)',
+            labels: dayLabels,
+            values: vm.contractor.days.map((d) => d.filteredTotalOt),
+          },
+        ],
+        options: {
+          secondaryValAxis: true,
+          secondaryCatAxis: true,
+          chartColors: ['D97706'],
+          lineDataSymbol: 'circle',
+          lineSize: 2.5,
+          showValue: true,
+          dataLabelFontSize: 8,
+        },
+      },
+    ],
+    undefined as unknown as never[],
+    {
+      x: 0.4,
+      y: 0.92,
+      w: 12.53,
+      h: 5.95,
+      showLegend: true,
+      legendPos: 'b',
+      showTitle: true,
+      title: 'Số người theo nhà thầu (Cột chồng) & Tổng giờ OT (Đường cam)',
+      titleFontSize: 12,
+      catAxes: [{ catAxisLabelFontSize: 9 }, { catAxisHidden: true }],
+      valAxes: [
+        { showValAxisTitle: true, valAxisTitle: 'Số người (Người)', valAxisLabelFontSize: 9.5 },
+        { showValAxisTitle: true, valAxisTitle: 'Tổng giờ OT (Giờ)', valAxisLabelFontSize: 9.5 },
+      ],
+    }
+  );
+
   const fileName = `FPP_Workforce_EditableReport_${vm.plantFilter}_${new Date().toISOString().slice(0, 10)}.pptx`;
   await pptx.writeFile({ fileName });
 }

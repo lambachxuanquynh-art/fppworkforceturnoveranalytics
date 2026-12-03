@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { verifyBearerToken } from './_authCore';
 
 interface VercelRequest extends IncomingMessage {
   body?: unknown;
@@ -73,6 +74,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed. Vui lòng dùng POST.' });
+  }
+
+  const authCheck = verifyBearerToken(req);
+  if (!authCheck.valid) {
+    return res.status(401).json({ error: 'Vui lòng đăng nhập để sử dụng đồng bộ máy chủ.' });
   }
 
   try {

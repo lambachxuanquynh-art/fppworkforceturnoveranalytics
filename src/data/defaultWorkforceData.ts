@@ -457,12 +457,102 @@ const DEFAULT_VOLUME_SUMMARY: PlantVolumeSummary[] = [
   { plant: 'FPP2', volume2024: 326, volume2025: 468, volumeJun2026: 489, volumeNov2026: 776 },
 ];
 
+// Contractor daily attendance & overtime (Nhân Đức Phát FPP1, Thiên Ân FPP1, Thiên Ân FPP2)
+export const DEFAULT_CONTRACTOR_DAILY: WorkforceDataset['contractorDaily'] = [
+  {
+    date: '19/11/2026',
+    ndpFpp1DayPeople: 46, ndpFpp1DayOt: 164, ndpFpp1NightPeople: 47, ndpFpp1NightOt: 179,
+    taFpp1DayPeople: 36, taFpp1DayOt: 140, taFpp1NightPeople: 35, taFpp1NightOt: 135,
+    taFpp2DayPeople: 62, taFpp2DayOt: 74, taFpp2NightPeople: 70, taFpp2NightOt: 233,
+  },
+  {
+    date: '20/11/2026',
+    ndpFpp1DayPeople: 43, ndpFpp1DayOt: 149, ndpFpp1NightPeople: 46, ndpFpp1NightOt: 179,
+    taFpp1DayPeople: 40, taFpp1DayOt: 148, taFpp1NightPeople: 33, taFpp1NightOt: 108,
+    taFpp2DayPeople: 65, taFpp2DayOt: 128.5, taFpp2NightPeople: 57, taFpp2NightOt: 193.5,
+  },
+  {
+    date: '21/11/2026',
+    ndpFpp1DayPeople: 47, ndpFpp1DayOt: 59.5, ndpFpp1NightPeople: 51, ndpFpp1NightOt: 180,
+    taFpp1DayPeople: 40, taFpp1DayOt: 131, taFpp1NightPeople: 37, taFpp1NightOt: 94,
+    taFpp2DayPeople: 55, taFpp2DayOt: 41, taFpp2NightPeople: 64, taFpp2NightOt: 94.5,
+  },
+  {
+    date: '22/11/2026',
+    ndpFpp1DayPeople: 44, ndpFpp1DayOt: 527, ndpFpp1NightPeople: 48, ndpFpp1NightOt: 573,
+    taFpp1DayPeople: 39, taFpp1DayOt: 460, taFpp1NightPeople: 33, taFpp1NightOt: 351.5,
+    taFpp2DayPeople: 49, taFpp2DayOt: 497, taFpp2NightPeople: 58, taFpp2NightOt: 555,
+  },
+  {
+    date: '23/11/2026',
+    ndpFpp1DayPeople: 45, ndpFpp1DayOt: 160, ndpFpp1NightPeople: 42, ndpFpp1NightOt: 16,
+    taFpp1DayPeople: 40, taFpp1DayOt: 102, taFpp1NightPeople: 36, taFpp1NightOt: 0,
+    taFpp2DayPeople: 56, taFpp2DayOt: 108, taFpp2NightPeople: 55, taFpp2NightOt: 0,
+  },
+  {
+    date: '24/11/2026',
+    ndpFpp1DayPeople: 0, ndpFpp1DayOt: 0, ndpFpp1NightPeople: 3, ndpFpp1NightOt: 36,
+    taFpp1DayPeople: 0, taFpp1DayOt: 0, taFpp1NightPeople: 3, taFpp1NightOt: 36,
+    taFpp2DayPeople: 0, taFpp2DayOt: 0, taFpp2NightPeople: 3, taFpp2NightOt: 36,
+  },
+  {
+    date: '25/11/2026',
+    ndpFpp1DayPeople: 48, ndpFpp1DayOt: 167, ndpFpp1NightPeople: 44, ndpFpp1NightOt: 142,
+    taFpp1DayPeople: 38, taFpp1DayOt: 99, taFpp1NightPeople: 43, taFpp1NightOt: 171,
+    taFpp2DayPeople: 58, taFpp2DayOt: 131, taFpp2NightPeople: 62, taFpp2NightOt: 185.5,
+  },
+  {
+    date: '26/11/2026',
+    ndpFpp1DayPeople: 44, ndpFpp1DayOt: 155, ndpFpp1NightPeople: 50, ndpFpp1NightOt: 192,
+    taFpp1DayPeople: 34, taFpp1DayOt: 114, taFpp1NightPeople: 41, taFpp1NightOt: 159,
+    taFpp2DayPeople: 55, taFpp2DayOt: 44, taFpp2NightPeople: 62, taFpp2NightOt: 208,
+  },
+  {
+    date: '27/11/2026',
+    ndpFpp1DayPeople: 39, ndpFpp1DayOt: 31, ndpFpp1NightPeople: 50, ndpFpp1NightOt: 147,
+    taFpp1DayPeople: 32, taFpp1DayOt: 45, taFpp1NightPeople: 43, taFpp1NightOt: 42,
+    taFpp2DayPeople: 63, taFpp2DayOt: 82, taFpp2NightPeople: 62, taFpp2NightOt: 177,
+  },
+  {
+    date: '28/11/2026',
+    ndpFpp1DayPeople: 37, ndpFpp1DayOt: 129, ndpFpp1NightPeople: 47, ndpFpp1NightOt: 41,
+    taFpp1DayPeople: 35, taFpp1DayOt: 94, taFpp1NightPeople: 44, taFpp1NightOt: 3.5,
+    taFpp2DayPeople: 54, taFpp2DayOt: 141, taFpp2NightPeople: 52, taFpp2NightOt: 175,
+  },
+  {
+    date: '29/11/2026',
+    ndpFpp1DayPeople: 0, ndpFpp1DayOt: 0, ndpFpp1NightPeople: 3, ndpFpp1NightOt: 36,
+    taFpp1DayPeople: 0, taFpp1DayOt: 0, taFpp1NightPeople: 3, taFpp1NightOt: 36,
+    taFpp2DayPeople: 0, taFpp2DayOt: 0, taFpp2NightPeople: 3, taFpp2NightOt: 36,
+  },
+  {
+    date: '30/11/2026',
+    ndpFpp1DayPeople: 31, ndpFpp1DayOt: 121.5, ndpFpp1NightPeople: 43, ndpFpp1NightOt: 54,
+    taFpp1DayPeople: 32, taFpp1DayOt: 22, taFpp1NightPeople: 40, taFpp1NightOt: 50.5,
+    taFpp2DayPeople: 55, taFpp2DayOt: 193, taFpp2NightPeople: 63, taFpp2NightOt: 152,
+  },
+  {
+    date: '01/12/2026',
+    ndpFpp1DayPeople: 40, ndpFpp1DayOt: 79, ndpFpp1NightPeople: 48, ndpFpp1NightOt: 168,
+    taFpp1DayPeople: 27, taFpp1DayOt: 0, taFpp1NightPeople: 42, taFpp1NightOt: 68,
+    taFpp2DayPeople: 47, taFpp2DayOt: 180, taFpp2NightPeople: 62, taFpp2NightOt: 149,
+  },
+];
+
+// Further 1 (FPP1) & Further 2 (FPP2) CP Recruitment & Resign tracking
+export const DEFAULT_CP_RECRUITMENT: WorkforceDataset['cpRecruitment'] = [
+  { plant: 'FPP1', date: '01/12/2026', recruitedByCp: 3, resignOrNotComing: 0 },
+  { plant: 'FPP2', date: '01/12/2026', recruitedByCp: 4, resignOrNotComing: 2 },
+];
+
 export const DEFAULT_WORKFORCE_DATASET: WorkforceDataset = {
-  sourceLabel: 'Dữ liệu chuẩn báo cáo FPP1 & FPP2 (2024 – 11/2026)',
+  sourceLabel: 'Dữ liệu chuẩn báo cáo FPP1 & FPP2 (2024 – 12/2026)',
   lastUpdated: new Date().toISOString(),
   floorplanZones: DEFAULT_FLOORPLAN_ZONES,
   areaStandards: DEFAULT_AREA_STANDARDS,
   monthlyMetrics: DEFAULT_MONTHLY_METRICS,
   exitReasons: DEFAULT_EXIT_REASONS,
   volumeSummary: DEFAULT_VOLUME_SUMMARY,
+  contractorDaily: DEFAULT_CONTRACTOR_DAILY,
+  cpRecruitment: DEFAULT_CP_RECRUITMENT,
 };

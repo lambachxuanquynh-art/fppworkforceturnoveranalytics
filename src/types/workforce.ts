@@ -72,6 +72,29 @@ export interface PlantVolumeSummary {
   volumeNov2026: number;
 }
 
+export interface ContractorDailyRow {
+  date: string; // e.g. '19/11/2026'
+  ndpFpp1DayPeople: number;
+  ndpFpp1DayOt: number;
+  ndpFpp1NightPeople: number;
+  ndpFpp1NightOt: number;
+  taFpp1DayPeople: number;
+  taFpp1DayOt: number;
+  taFpp1NightPeople: number;
+  taFpp1NightOt: number;
+  taFpp2DayPeople: number;
+  taFpp2DayOt: number;
+  taFpp2NightPeople: number;
+  taFpp2NightOt: number;
+}
+
+export interface CpRecruitmentRow {
+  plant: ConcretePlant; // FPP1 = Further 1, FPP2 = Further 2
+  date: string; // e.g. '01/12/2026'
+  recruitedByCp: number;
+  resignOrNotComing: number;
+}
+
 export interface WorkforceDataset {
   sourceLabel: string;
   lastUpdated: string;
@@ -80,6 +103,8 @@ export interface WorkforceDataset {
   monthlyMetrics: MonthlyMetricRow[];
   exitReasons: ExitReasonRow[];
   volumeSummary: PlantVolumeSummary[];
+  contractorDaily?: ContractorDailyRow[];
+  cpRecruitment?: CpRecruitmentRow[];
 }
 
 export const AREA_OPTIONS: Array<{ code: AreaCode; label: string }> = [

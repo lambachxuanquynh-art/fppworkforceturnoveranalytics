@@ -1,9 +1,8 @@
+import { DEFAULT_CONTRACTOR_DAILY, DEFAULT_CP_RECRUITMENT } from '../data/defaultWorkforceData';
 import type {
   AreaCode,
-  AreaStandardRow,
-  ExitReasonRow,
-  FloorplanZoneRow,
-  MonthlyMetricRow,
+  ContractorDailyRow,
+  CpRecruitmentRow,
   PlantId,
   WorkforceDataset,
 } from '../types/workforce';
@@ -59,6 +58,36 @@ export interface AggregatedExitReason {
   pctRate: number;
 }
 
+export interface AggregatedContractorDay extends ContractorDailyRow {
+  ndpFpp1People: number;
+  ndpFpp1Ot: number;
+  taFpp1People: number;
+  taFpp1Ot: number;
+  taFpp2People: number;
+  taFpp2Ot: number;
+  filteredTotalPeople: number;
+  filteredTotalOt: number;
+}
+
+export interface ContractorSummary {
+  days: AggregatedContractorDay[];
+  cpRows: CpRecruitmentRow[];
+  latestDate: string;
+  latestTotalPeople: number;
+  latestTotalOt: number;
+  avgDailyPeople: number;
+  totalOtHours: number;
+  ndpFpp1TotalOt: number;
+  taFpp1TotalOt: number;
+  taFpp2TotalOt: number;
+  cpRecruitedFpp1: number;
+  cpResignFpp1: number;
+  cpRecruitedFpp2: number;
+  cpResignFpp2: number;
+  cpRecruitedTotal: number;
+  cpResignTotal: number;
+}
+
 export interface DashboardViewModel {
   plantFilter: PlantId;
   areaFilter: AreaCode;
@@ -66,6 +95,7 @@ export interface DashboardViewModel {
   areaStandards: AggregatedAreaStd[];
   monthlySeries: AggregatedMonthlyPoint[];
   exitReasons: AggregatedExitReason[];
+  contractor: ContractorSummary;
   totals: {
     worker2024: number;
     worker2025: number;
@@ -365,6 +395,80 @@ export function buildDashboardViewModel(
     pctRate: exitGrandTotal > 0 ? Math.round((e.total / exitGrandTotal) * 100) : 0,
   }));
 
+  // 6. Contractor Daily Attendance & OT + CP Recruitment
+  const rawContractorDays =
+    dataset.contractorDaily && dataset.contractorDaily.length > 0
+      ? dataset.contractorDaily
+      : DEFAULT_CONTRACTOR_DAILY ?? [];
+  const rawCpRows =
+    dataset.cpRecruitment && dataset.cpRecruitment.length > 0
+      ? dataset.cpRecruitment
+      : DEFAULT_CP_RECRUITMENT ?? [];
+
+  const includeFpp1 = plantFilter === 'ALL' || plantFilter === 'FPP1';
+  const includeFpp2 = plantFilter === 'ALL' || plantFilter === 'FPP2';
+
+  const contractorDays: AggregatedContractorDay[] = rawContractorDays.map((d) => {
+    const ndpFpp1People = d.ndpFpp1DayPeople + d.ndpFpp1NightPeople;
+    const ndpFpp1Ot = Number((d.ndpFpp1DayOt + d.ndpFpp1NightOt).toFixed(1));
+    const taFpp1People = d.taFpp1DayPeople + d.taFpp1NightPeople;
+    const taFpp1Ot = Number((d.taFpp1DayOt + d.taFpp1NightOt).toFixed(1));
+    const taFpp2People = d.taFpp2DayPeople + d.taFpp2NightPeople;
+    const taFpp2Ot = Number((d.taFpp2DayOt + d.taFpp2NightOt).toFixed(1));
+
+    const filteredTotalPeople =
+      (includeFpp1 ? ndpFpp1People + taFpp1People : 0) + (includeFpp2 ? taFpp2People : 0);
+    const filteredTotalOt = Number(
+      ((includeFpp1 ? ndpFpp1Ot + taFpp1Ot : 0) + (includeFpp2 ? taFpp2Ot : 0)).toFixed(1)
+    );
+
+    return {
+      ...d,
+      ndpFpp1People,
+      ndpFpp1Ot,
+      taFpp1People,
+      taFpp1Ot,
+      taFpp2People,
+      taFpp2Ot,
+      filteredTotalPeople,
+      filteredTotalOt,
+    };
+  });
+
+  const latestContractorDay = contractorDays[contractorDays.length - 1];
+  const avgDailyPeople =
+    contractorDays.length > 0
+      ? Math.round(
+          contractorDays.reduce((s, d) => s + d.filteredTotalPeople, 0) / contractorDays.length
+        )
+      : 0;
+  const totalOtHours = Number(
+    contractorDays.reduce((s, d) => s + d.filteredTotalOt, 0).toFixed(1)
+  );
+  const ndpFpp1TotalOt = Number(
+    contractorDays.reduce((s, d) => s + d.ndpFpp1Ot, 0).toFixed(1)
+  );
+  const taFpp1TotalOt = Number(
+    contractorDays.reduce((s, d) => s + d.taFpp1Ot, 0).toFixed(1)
+  );
+  const taFpp2TotalOt = Number(
+    contractorDays.reduce((s, d) => s + d.taFpp2Ot, 0).toFixed(1)
+  );
+
+  const cpRows = rawCpRows.filter(matchPlant);
+  const cpRecruitedFpp1 = rawCpRows
+    .filter((r) => r.plant === 'FPP1')
+    .reduce((s, r) => s + r.recruitedByCp, 0);
+  const cpResignFpp1 = rawCpRows
+    .filter((r) => r.plant === 'FPP1')
+    .reduce((s, r) => s + r.resignOrNotComing, 0);
+  const cpRecruitedFpp2 = rawCpRows
+    .filter((r) => r.plant === 'FPP2')
+    .reduce((s, r) => s + r.recruitedByCp, 0);
+  const cpResignFpp2 = rawCpRows
+    .filter((r) => r.plant === 'FPP2')
+    .reduce((s, r) => s + r.resignOrNotComing, 0);
+
   return {
     plantFilter,
     areaFilter,
@@ -372,6 +476,24 @@ export function buildDashboardViewModel(
     areaStandards: allAreaStandards,
     monthlySeries,
     exitReasons,
+    contractor: {
+      days: contractorDays,
+      cpRows,
+      latestDate: latestContractorDay?.date ?? '',
+      latestTotalPeople: latestContractorDay?.filteredTotalPeople ?? 0,
+      latestTotalOt: latestContractorDay?.filteredTotalOt ?? 0,
+      avgDailyPeople,
+      totalOtHours,
+      ndpFpp1TotalOt,
+      taFpp1TotalOt,
+      taFpp2TotalOt,
+      cpRecruitedFpp1,
+      cpResignFpp1,
+      cpRecruitedFpp2,
+      cpResignFpp2,
+      cpRecruitedTotal: cpRows.reduce((s, r) => s + r.recruitedByCp, 0),
+      cpResignTotal: cpRows.reduce((s, r) => s + r.resignOrNotComing, 0),
+    },
     totals: {
       worker2024,
       worker2025,

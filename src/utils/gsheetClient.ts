@@ -13,6 +13,8 @@ const STANDARD_SHEET_NAMES = [
   '3_Monthly_Metrics',
   '4_Exit_Reasons',
   '5_Volume_Summary',
+  '6_Contractor_Daily',
+  '7_CP_Recruitment',
 ];
 
 interface ParsedGoogleUrl {
@@ -107,6 +109,8 @@ function gvizTableToRows(payload: GvizResponse): Record<string, unknown>[] {
       let val: unknown = '';
       if (cell) {
         if (typeof cell.f === 'string' && cell.f.trim().endsWith('%')) {
+          val = cell.f.trim();
+        } else if (typeof cell.v === 'string' && cell.v.startsWith('Date(') && cell.f) {
           val = cell.f.trim();
         } else {
           val = cell.v ?? cell.f ?? '';
@@ -261,7 +265,8 @@ function base64ToArrayBuffer(base64: string): ArrayBuffer {
 
 export async function syncGoogleSheetSmart(
   rawUrl: string,
-  fallbackDataset: WorkforceDataset
+  fallbackDataset: WorkforceDataset,
+  authToken?: string | null
 ): Promise<ParseResult & { mode: 'server' | 'browser' }> {
   const parsed = parseGoogleSheetUrl(rawUrl);
   if (!parsed) {
@@ -274,9 +279,13 @@ export async function syncGoogleSheetSmart(
   // Safely read as text FIRST so 404 HTML/text ("The page could not be found") never throws JSON SyntaxError!
   let shouldFallbackToBrowser = false;
   try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (authToken) {
+      headers.Authorization = `Bearer ${authToken}`;
+    }
     const res = await fetch('/api/gsheet-sync', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ url: parsed.normalizedUrl }),
     });
 

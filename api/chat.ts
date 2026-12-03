@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { verifyBearerToken } from './_authCore';
 
 interface VercelRequest extends IncomingMessage {
   body?: unknown;
@@ -52,6 +53,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed. Vui lòng dùng POST.' });
+  }
+
+  const authCheck = verifyBearerToken(req);
+  if (!authCheck.valid) {
+    return res.status(401).json({ error: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.' });
   }
 
   try {

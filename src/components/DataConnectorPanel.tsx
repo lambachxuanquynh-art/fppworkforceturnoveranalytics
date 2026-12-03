@@ -14,18 +14,29 @@ import type { WorkforceDataset } from '../types/workforce';
 import { downloadSampleExcelTemplate, parseWorkbookBuffer } from '../utils/excelSync';
 import { parseGoogleSheetUrl, syncGoogleSheetSmart } from '../utils/gsheetClient';
 
+import { DEFAULT_CONTRACTOR_DAILY, DEFAULT_CP_RECRUITMENT } from '../data/defaultWorkforceData';
+
 interface DataConnectorPanelProps {
   dataset: WorkforceDataset;
+  authToken: string | null;
   linkedSheetUrl: string;
   onLinkedSheetUrlChange: (url: string) => void;
   onDatasetChange: (next: WorkforceDataset) => void;
   onResetDefault: () => void;
 }
 
-type SchemaTab = 'floorplan' | 'area_std' | 'monthly' | 'exit_reasons' | 'volume';
+type SchemaTab =
+  | 'floorplan'
+  | 'area_std'
+  | 'monthly'
+  | 'exit_reasons'
+  | 'volume'
+  | 'contractor_daily'
+  | 'cp_recruitment';
 
 export const DataConnectorPanel: React.FC<DataConnectorPanelProps> = ({
   dataset,
+  authToken,
   linkedSheetUrl,
   onLinkedSheetUrlChange,
   onDatasetChange,
@@ -85,7 +96,7 @@ export const DataConnectorPanel: React.FC<DataConnectorPanelProps> = ({
     setSyncing(true);
     setStatusMessage(null);
     try {
-      const result = await syncGoogleSheetSmart(trimmedUrl, dataset);
+      const result = await syncGoogleSheetSmart(trimmedUrl, dataset, authToken);
       onLinkedSheetUrlChange(trimmedUrl);
       onDatasetChange(result.dataset);
       setStatusMessage({
@@ -156,10 +167,40 @@ export const DataConnectorPanel: React.FC<DataConnectorPanelProps> = ({
       rows = dataset.exitReasons.map((r) => [
         r.plant, r.reasonEn, r.reasonVi, r.q1, r.q2, r.q3, r.q4,
       ]);
-    } else {
+    } else if (tab === 'volume') {
       headers = ['Plant', 'Volume_2024', 'Volume_2025', 'Volume_06_2026', 'Volume_11_2026'];
       rows = dataset.volumeSummary.map((v) => [
         v.plant, v.volume2024, v.volume2025, v.volumeJun2026, v.volumeNov2026,
+      ]);
+    } else if (tab === 'contractor_daily') {
+      headers = [
+        'Ngay',
+        'NDP_FPP1_Ngay_Nguoi', 'NDP_FPP1_Ngay_OT', 'NDP_FPP1_Dem_Nguoi', 'NDP_FPP1_Dem_OT',
+        'ThienAn_FPP1_Ngay_Nguoi', 'ThienAn_FPP1_Ngay_OT', 'ThienAn_FPP1_Dem_Nguoi', 'ThienAn_FPP1_Dem_OT',
+        'ThienAn_FPP2_Ngay_Nguoi', 'ThienAn_FPP2_Ngay_OT', 'ThienAn_FPP2_Dem_Nguoi', 'ThienAn_FPP2_Dem_OT',
+      ];
+      const src =
+        dataset.contractorDaily && dataset.contractorDaily.length > 0
+          ? dataset.contractorDaily
+          : DEFAULT_CONTRACTOR_DAILY ?? [];
+      rows = src.map((c) => [
+        c.date,
+        c.ndpFpp1DayPeople, c.ndpFpp1DayOt, c.ndpFpp1NightPeople, c.ndpFpp1NightOt,
+        c.taFpp1DayPeople, c.taFpp1DayOt, c.taFpp1NightPeople, c.taFpp1NightOt,
+        c.taFpp2DayPeople, c.taFpp2DayOt, c.taFpp2NightPeople, c.taFpp2NightOt,
+      ]);
+    } else {
+      headers = ['Plant', 'Further_Label', 'Date', 'Recruited_By_CP', 'Resign_Not_Coming'];
+      const src =
+        dataset.cpRecruitment && dataset.cpRecruitment.length > 0
+          ? dataset.cpRecruitment
+          : DEFAULT_CP_RECRUITMENT ?? [];
+      rows = src.map((r) => [
+        r.plant,
+        r.plant === 'FPP1' ? 'Further 1' : 'Further 2',
+        r.date,
+        r.recruitedByCp,
+        r.resignOrNotComing,
       ]);
     }
 
@@ -181,8 +222,8 @@ export const DataConnectorPanel: React.FC<DataConnectorPanelProps> = ({
               Nguồn dữ liệu Excel (.xlsx / .csv)
             </div>
             <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
-              Tải về file Excel mẫu chứa đầy đủ 5 sheet chuẩn cho cả <strong>FPP1</strong> và{' '}
-              <strong>FPP2</strong>, nhập số liệu của bạn rồi tải ngược lên để cập nhật toàn bộ Dashboard.
+              Tải về file Excel mẫu chứa đầy đủ 7 sheet chuẩn cho cả <strong>FPP1</strong> và{' '}
+              <strong>FPP2</strong> (gồm cả Quản lý nhà thầu &amp; Tuyển dụng CP), nhập số liệu rồi tải ngược lên Dashboard.
             </p>
           </div>
 
@@ -301,7 +342,7 @@ export const DataConnectorPanel: React.FC<DataConnectorPanelProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h3 className="font-display text-base font-bold text-slate-900">
-              Cấu trúc dữ liệu mẫu cần nhập (5 Sheet chuẩn cho Excel &amp; Google Sheets)
+              Cấu trúc dữ liệu mẫu cần nhập (7 Sheet chuẩn cho Excel &amp; Google Sheets)
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
               Chọn từng sheet bên dưới để xem tên cột bắt buộc và bấm Copy để dán thẳng vào Google Sheets
@@ -335,6 +376,8 @@ export const DataConnectorPanel: React.FC<DataConnectorPanelProps> = ({
               { id: 'floorplan', label: '1_Floorplan_Manpower' },
               { id: 'exit_reasons', label: '4_Exit_Reasons' },
               { id: 'volume', label: '5_Volume_Summary' },
+              { id: 'contractor_daily', label: '6_Contractor_Daily' },
+              { id: 'cp_recruitment', label: '7_CP_Recruitment' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -498,6 +541,60 @@ export const DataConnectorPanel: React.FC<DataConnectorPanelProps> = ({
                     <td className="py-2 px-3 text-right">{v.volume2025}</td>
                     <td className="py-2 px-3 text-right">{v.volumeJun2026}</td>
                     <td className="py-2 px-3 text-right">{v.volumeNov2026}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          {activeSchema === 'contractor_daily' && (
+            <table className="w-full text-xs border-collapse">
+              <thead className="bg-slate-900 text-white font-mono">
+                <tr>
+                  <th className="py-2 px-3 text-left">Ngay</th>
+                  <th className="py-2 px-3 text-right">NDP_FPP1_Ngay_Nguoi</th>
+                  <th className="py-2 px-3 text-right">NDP_FPP1_Ngay_OT</th>
+                  <th className="py-2 px-3 text-right">NDP_FPP1_Dem_Nguoi</th>
+                  <th className="py-2 px-3 text-right">ThienAn_FPP1_Ngay_Nguoi</th>
+                  <th className="py-2 px-3 text-right">ThienAn_FPP2_Ngay_Nguoi</th>
+                  <th className="py-2 px-3 text-right">ThienAn_FPP2_Dem_Nguoi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 font-mono tabular-nums">
+                {(dataset.contractorDaily ?? DEFAULT_CONTRACTOR_DAILY ?? []).slice(0, 6).map((c) => (
+                  <tr key={c.date} className="hover:bg-slate-50">
+                    <td className="py-2 px-3 font-semibold">{c.date}</td>
+                    <td className="py-2 px-3 text-right">{c.ndpFpp1DayPeople}</td>
+                    <td className="py-2 px-3 text-right">{c.ndpFpp1DayOt}</td>
+                    <td className="py-2 px-3 text-right">{c.ndpFpp1NightPeople}</td>
+                    <td className="py-2 px-3 text-right">{c.taFpp1DayPeople}</td>
+                    <td className="py-2 px-3 text-right">{c.taFpp2DayPeople}</td>
+                    <td className="py-2 px-3 text-right">{c.taFpp2NightPeople}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          {activeSchema === 'cp_recruitment' && (
+            <table className="w-full text-xs border-collapse">
+              <thead className="bg-slate-900 text-white font-mono">
+                <tr>
+                  <th className="py-2 px-3 text-left">Plant</th>
+                  <th className="py-2 px-3 text-left">Further_Label</th>
+                  <th className="py-2 px-3 text-left">Date</th>
+                  <th className="py-2 px-3 text-right">Recruited_By_CP</th>
+                  <th className="py-2 px-3 text-right">Resign_Not_Coming</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 font-mono tabular-nums">
+                {(dataset.cpRecruitment ?? DEFAULT_CP_RECRUITMENT ?? []).map((r, i) => (
+                  <tr key={i} className="hover:bg-slate-50">
+                    <td className="py-2 px-3 font-semibold">{r.plant}</td>
+                    <td className="py-2 px-3 font-sans">{r.plant === 'FPP1' ? 'Further 1' : 'Further 2'}</td>
+                    <td className="py-2 px-3">{r.date}</td>
+                    <td className="py-2 px-3 text-right">{r.recruitedByCp}</td>
+                    <td className="py-2 px-3 text-right">{r.resignOrNotComing}</td>
                   </tr>
                 ))}
               </tbody>
