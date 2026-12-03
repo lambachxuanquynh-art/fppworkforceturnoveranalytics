@@ -11,6 +11,13 @@ interface AuthStatusResponse {
   expectedUsername: string;
 }
 
+interface AuthPostResponse {
+  token?: string;
+  username?: string;
+  error?: string;
+  code?: string;
+}
+
 export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => {
   const [statusLoading, setStatusLoading] = useState(true);
   const [setupRequired, setSetupRequired] = useState(false);
@@ -22,7 +29,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
 
   useEffect(() => {
     let active = true;
-    fetch('/api/auth/status')
+    fetch('/api/auth', { cache: 'no-store' })
       .then(async (res) => {
         const text = await res.text();
         if (!res.ok) {
@@ -41,9 +48,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
         if (!active) return;
         setSetupRequired(false);
         const detail = err instanceof Error ? err.message : '';
-        setError(
-          `Không thể kết nối dịch vụ đăng nhập máy chủ (/api/auth/status). ${detail}`
-        );
+        setError(`Không thể kết nối dịch vụ đăng nhập máy chủ (/api/auth). ${detail}`);
       })
       .finally(() => {
         if (active) setStatusLoading(false);
@@ -53,9 +58,32 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
     };
   }, []);
 
+  const postAuth = async (
+    action: 'setup' | 'login',
+    cleanUser: string,
+    rawPass: string
+  ): Promise<{ ok: boolean; status: number; data: AuthPostResponse }> => {
+    const res = await fetch('/api/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      body: JSON.stringify({ action, username: cleanUser, password: rawPass }),
+    });
+
+    const raw = await res.text();
+    let data: AuthPostResponse = {};
+    try {
+      data = JSON.parse(raw) as AuthPostResponse;
+    } catch {
+      throw new Error(`Máy chủ xác thực không phản hồi JSON hợp lệ (HTTP ${res.status}).`);
+    }
+    return { ok: res.ok, status: res.status, data };
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!username.trim() || !password) {
+    const cleanUser = username.trim();
+    if (!cleanUser || !password) {
       setError('Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.');
       return;
     }
@@ -63,34 +91,29 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
     setSubmitting(true);
     setError(null);
     try {
-      const endpoint = setupRequired ? '/api/auth/setup' : '/api/auth/login';
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: username.trim(), password }),
-      });
+      const initialAction: 'setup' | 'login' = setupRequired ? 'setup' : 'login';
+      let result = await postAuth(initialAction, cleanUser, password);
 
-      const raw = await res.text();
-      let json: { token?: string; username?: string; error?: string; code?: string } = {};
-      try {
-        json = JSON.parse(raw) as {
-          token?: string;
-          username?: string;
-          error?: string;
-          code?: string;
-        };
-      } catch {
-        throw new Error(`Máy chủ xác thực không phản hồi JSON hợp lệ (HTTP ${res.status}).`);
+      // If setup was already claimed earlier (e.g. another instance/earlier session),
+      // immediately switch to Login mode and verify the submitted credentials!
+      if (
+        initialAction === 'setup' &&
+        !result.ok &&
+        (result.data.code === 'already_configured' ||
+          result.data.error?.includes('kích hoạt trước đó'))
+      ) {
+        setSetupRequired(false);
+        result = await postAuth('login', cleanUser, password);
       }
 
-      if (!res.ok || !json.token) {
-        if (json.code === 'setup_required') {
+      if (!result.ok || !result.data.token) {
+        if (result.data.code === 'setup_required') {
           setSetupRequired(true);
         }
-        throw new Error(json.error || 'Đăng nhập thất bại.');
+        throw new Error(result.data.error || 'Đăng nhập thất bại.');
       }
 
-      onAuthenticated(json.token, json.username || username.trim());
+      onAuthenticated(result.data.token, result.data.username || cleanUser);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Lỗi kết nối đăng nhập.');
     } finally {
@@ -197,6 +220,21 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onAuthenticated }) => 
                       ? 'Kích hoạt & Đăng nhập'
                       : 'Đăng nhập Dashboard'}
                 </button>
+
+                <div className="text-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSetupRequired((prev) => !prev);
+                      setError(null);
+                    }}
+                    className="text-xs font-medium text-teal-900 hover:text-teal-700 underline underline-offset-2"
+                  >
+                    {setupRequired
+                      ? 'Đã kích hoạt trước đó? Chuyển sang Đăng nhập'
+                      : 'Chưa kích hoạt lần đầu? Chuyển sang Kích hoạt'}
+                  </button>
+                </div>
               </form>
             </>
           )}

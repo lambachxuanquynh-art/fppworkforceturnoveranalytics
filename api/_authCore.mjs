@@ -58,12 +58,14 @@ export function claimFirstRunAdmin(username, password) {
   if (envPassword && envPassword.length > 0) {
     return {
       ok: false,
+      code: 'already_configured',
       error: 'Tài khoản quản trị đã được cấu hình qua biến môi trường. Vui lòng đăng nhập.',
     };
   }
   if (claimedAdmin) {
     return {
       ok: false,
+      code: 'already_configured',
       error: 'Tài khoản quản trị đã được kích hoạt trước đó. Vui lòng đăng nhập.',
     };
   }
@@ -71,6 +73,7 @@ export function claimFirstRunAdmin(username, password) {
   if (!cleanUser || String(password || '').length < 4) {
     return {
       ok: false,
+      code: 'invalid_input',
       error: 'Tên đăng nhập không hợp lệ hoặc mật khẩu phải từ 4 ký tự trở lên.',
     };
   }

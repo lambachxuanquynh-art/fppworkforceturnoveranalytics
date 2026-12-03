@@ -1,5 +1,11 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { issueSessionToken, verifyLoginCredentials } from '../_authCore.mjs';
+import {
+  claimFirstRunAdmin,
+  getAuthStatus,
+  issueSessionToken,
+  verifyBearerToken,
+  verifyLoginCredentials,
+} from './_authCore.mjs';
 
 interface VercelRequest extends IncomingMessage {
   body?: unknown;
@@ -24,14 +30,41 @@ async function readJsonBody(req: VercelRequest): Promise<Record<string, unknown>
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+
+  if (req.method === 'OPTIONS') {
+    res.setHeader('Allow', 'GET, POST, OPTIONS');
+    return res.status(204).end();
+  }
+
+  if (req.method === 'GET') {
+    const status = getAuthStatus();
+    const tokenCheck = verifyBearerToken(req);
+    return res.status(200).json({
+      ...status,
+      authenticated: tokenCheck.valid,
+      username: tokenCheck.username ?? null,
+    });
+  }
+
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
   try {
     const body = await readJsonBody(req);
-    const username = typeof body.username === 'string' ? body.username : '';
+    const action = typeof body.action === 'string' ? body.action : 'login';
+    const username = typeof body.username === 'string' ? body.username.trim() : '';
     const password = typeof body.password === 'string' ? body.password : '';
+
+    if (action === 'setup') {
+      const claimed = claimFirstRunAdmin(username, password);
+      if (!claimed.ok) {
+        return res.status(400).json({ error: claimed.error, code: claimed.code });
+      }
+      const token = issueSessionToken(username);
+      return res.status(200).json({ token, username });
+    }
 
     const check = verifyLoginCredentials(username, password);
     if (!check.ok) {
@@ -39,11 +72,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const token = issueSessionToken(username);
-    return res.status(200).json({
-      token,
-      username: username.trim(),
-    });
+    return res.status(200).json({ token, username });
   } catch {
-    return res.status(400).json({ error: 'Yêu cầu đăng nhập không hợp lệ.' });
+    return res.status(400).json({ error: 'Yêu cầu xác thực không hợp lệ.' });
   }
 }

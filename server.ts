@@ -55,7 +55,46 @@ function extractGoogleSheetInfo(rawUrl: string): {
   };
 }
 
+app.get('/api/auth', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  const status = getAuthStatus();
+  const tokenCheck = verifyBearerToken(req);
+  return res.json({
+    ...status,
+    authenticated: tokenCheck.valid,
+    username: tokenCheck.username ?? null,
+  });
+});
+
+app.post('/api/auth', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  const { action, username, password } = (req.body ?? {}) as {
+    action?: string;
+    username?: string;
+    password?: string;
+  };
+  const cleanUser = typeof username === 'string' ? username.trim() : '';
+  const cleanPass = typeof password === 'string' ? password : '';
+
+  if (action === 'setup') {
+    const claimed = claimFirstRunAdmin(cleanUser, cleanPass);
+    if (!claimed.ok) {
+      return res.status(400).json({ error: claimed.error, code: claimed.code });
+    }
+    const token = issueSessionToken(cleanUser);
+    return res.json({ token, username: cleanUser });
+  }
+
+  const check = verifyLoginCredentials(cleanUser, cleanPass);
+  if (!check.ok) {
+    return res.status(401).json({ error: check.error, code: check.code });
+  }
+  const token = issueSessionToken(cleanUser);
+  return res.json({ token, username: cleanUser });
+});
+
 app.get('/api/auth/status', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   const status = getAuthStatus();
   const tokenCheck = verifyBearerToken(req);
   return res.json({
@@ -66,13 +105,14 @@ app.get('/api/auth/status', (req, res) => {
 });
 
 app.post('/api/auth/setup', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   const { username, password } = (req.body ?? {}) as { username?: string; password?: string };
   const claimed = claimFirstRunAdmin(
     typeof username === 'string' ? username : '',
     typeof password === 'string' ? password : ''
   );
   if (!claimed.ok) {
-    return res.status(400).json({ error: claimed.error });
+    return res.status(400).json({ error: claimed.error, code: claimed.code });
   }
   const cleanUser = (username || 'admin').trim();
   const token = issueSessionToken(cleanUser);
@@ -80,6 +120,7 @@ app.post('/api/auth/setup', (req, res) => {
 });
 
 app.post('/api/auth/login', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   const { username, password } = (req.body ?? {}) as { username?: string; password?: string };
   const cleanUser = typeof username === 'string' ? username.trim() : '';
   const cleanPass = typeof password === 'string' ? password : '';

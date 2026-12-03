@@ -9,7 +9,7 @@ export function getAuthStatus(): {
 export function claimFirstRunAdmin(
   username: string,
   password: string
-): { ok: boolean; error?: string };
+): { ok: boolean; code?: string; error?: string };
 
 export function verifyLoginCredentials(
   username: string,
