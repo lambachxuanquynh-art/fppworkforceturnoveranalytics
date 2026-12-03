@@ -18,7 +18,7 @@ interface AiChatDrawerProps {
 
 const QUICK_PROMPTS = [
   'Tóm tắt nhân sự, turnover & nhà thầu hiện tại',
-  'Chi tiết số lượng & giờ OT nhà thầu theo ngày',
+  'Đánh giá hiệu quả từng nhà thầu (OT/người, ổn định, giữ chân CP)',
   'Khu vực nào vượt KPI 5% & thiếu định biên?',
   'So sánh số liệu FPP1 và FPP2 (gồm nhà thầu & CP)',
 ];
@@ -150,9 +150,9 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
   const endRef = useRef<HTMLDivElement>(null);
 
   const fullContextSnapshot = useMemo(() => {
-    const fpp1 = buildDashboardViewModel(dataset, 'FPP1', 'ALL');
-    const fpp2 = buildDashboardViewModel(dataset, 'FPP2', 'ALL');
-    const allVm = buildDashboardViewModel(dataset, 'ALL', 'ALL');
+    const fpp1 = buildDashboardViewModel(dataset, 'FPP1', 'ALL', vm.dateFilter);
+    const fpp2 = buildDashboardViewModel(dataset, 'FPP2', 'ALL', vm.dateFilter);
+    const allVm = buildDashboardViewModel(dataset, 'ALL', 'ALL', vm.dateFilter);
 
     return {
       sourceLabel: dataset.sourceLabel,
@@ -160,6 +160,8 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
       currentFilter: {
         plant: vm.plantFilter,
         area: vm.areaFilter,
+        dateFilter: vm.dateFilter,
+        dateFilterLabel: vm.dateFilterLabel,
         totals: vm.totals,
         floorplanZones: vm.zones.map((z) => ({
           zoneName: z.zoneName,
@@ -195,6 +197,7 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
             latestTaFpp2Ot: vm.contractor.latestTaFpp2Ot,
             avgDailyPeople: vm.contractor.avgDailyPeople,
             avgDailyOt: vm.contractor.avgDailyOt,
+            overallOtPerPerson: vm.contractor.overallOtPerPerson,
             totalPeopleShifts: vm.contractor.totalPeopleShifts,
             totalOtHours: vm.contractor.totalOtHours,
             ndpFpp1TotalPeopleShifts: vm.contractor.ndpFpp1TotalPeopleShifts,
@@ -208,11 +211,18 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
             peakPeopleDay: vm.contractor.peakPeopleDay,
             cpRecruitedFpp1: vm.contractor.cpRecruitedFpp1,
             cpResignFpp1: vm.contractor.cpResignFpp1,
+            cpNetFpp1: vm.contractor.cpNetFpp1,
+            cpRetentionRateFpp1: vm.contractor.cpRetentionRateFpp1,
             cpRecruitedFpp2: vm.contractor.cpRecruitedFpp2,
             cpResignFpp2: vm.contractor.cpResignFpp2,
+            cpNetFpp2: vm.contractor.cpNetFpp2,
+            cpRetentionRateFpp2: vm.contractor.cpRetentionRateFpp2,
             cpRecruitedTotal: vm.contractor.cpRecruitedTotal,
             cpResignTotal: vm.contractor.cpResignTotal,
+            cpNetTotal: vm.contractor.cpNetTotal,
+            cpRetentionRateTotal: vm.contractor.cpRetentionRateTotal,
           },
+          vendorPerformance: vm.contractor.vendorPerformance,
           dailyRows: vm.contractor.days.map((d) => ({
             date: d.date,
             ndpFpp1: {
@@ -222,6 +232,7 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
               nightOt: d.ndpFpp1NightOt,
               totalPeople: d.ndpFpp1People,
               totalOt: d.ndpFpp1Ot,
+              otPerPerson: d.ndpFpp1OtPerPerson,
             },
             thienAnFpp1: {
               dayPeople: d.taFpp1DayPeople,
@@ -230,6 +241,7 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
               nightOt: d.taFpp1NightOt,
               totalPeople: d.taFpp1People,
               totalOt: d.taFpp1Ot,
+              otPerPerson: d.taFpp1OtPerPerson,
             },
             thienAnFpp2: {
               dayPeople: d.taFpp2DayPeople,
@@ -238,9 +250,11 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
               nightOt: d.taFpp2NightOt,
               totalPeople: d.taFpp2People,
               totalOt: d.taFpp2Ot,
+              otPerPerson: d.taFpp2OtPerPerson,
             },
             filteredTotalPeople: d.filteredTotalPeople,
             filteredTotalOt: d.filteredTotalOt,
+            filteredOtPerPerson: d.filteredOtPerPerson,
           })),
           cpRecruitmentRows: vm.contractor.cpRows.map((r) => ({
             plant: r.plant,
@@ -420,8 +434,8 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
           </div>
           <div>
             <div className="font-display font-bold text-sm">Trợ lý AI Dữ liệu FPP</div>
-            <div className="text-[11px] text-slate-300">
-              Bộ lọc: {vm.plantFilter} · {vm.areaFilter === 'ALL' ? 'Tất cả khu vực' : vm.areaFilter}
+            <div className="text-[11px] text-slate-300 truncate max-w-[270px]">
+              {vm.plantFilter} · {vm.areaFilter === 'ALL' ? 'Tất cả khu vực' : vm.areaFilter} · {vm.dateFilterLabel}
             </div>
           </div>
         </div>

@@ -95,6 +95,22 @@ export interface CpRecruitmentRow {
   resignOrNotComing: number;
 }
 
+export interface DateFilterState {
+  year: string; // 'ALL' | '2026' | ...
+  month: string; // 'ALL' | '1'..'12'
+  day: string; // 'ALL' | '1'..'31'
+  dateFrom: string; // '' | 'YYYY-MM-DD'
+  dateTo: string; // '' | 'YYYY-MM-DD'
+}
+
+export const DEFAULT_DATE_FILTER: DateFilterState = {
+  year: 'ALL',
+  month: 'ALL',
+  day: 'ALL',
+  dateFrom: '',
+  dateTo: '',
+};
+
 export interface WorkforceDataset {
   sourceLabel: string;
   lastUpdated: string;

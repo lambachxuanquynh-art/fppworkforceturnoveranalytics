@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Bot,
+  Calendar,
+  ChevronDown,
   Database,
   FileDown,
   FileText,
@@ -17,8 +19,19 @@ import {
   X,
 } from 'lucide-react';
 import { DEFAULT_WORKFORCE_DATASET } from './data/defaultWorkforceData';
-import { AREA_OPTIONS, type AreaCode, type PlantId, type WorkforceDataset } from './types/workforce';
-import { buildDashboardViewModel } from './utils/aggregation';
+import {
+  AREA_OPTIONS,
+  DEFAULT_DATE_FILTER,
+  type AreaCode,
+  type DateFilterState,
+  type PlantId,
+  type WorkforceDataset,
+} from './types/workforce';
+import {
+  buildDashboardViewModel,
+  getAvailableDateMetadata,
+  isDateFilterActive,
+} from './utils/aggregation';
 import { exportSectionsToPDF, exportToPPT } from './utils/exportReports';
 import { normalizeDateValue } from './utils/excelSync';
 import { syncGoogleSheetSmart } from './utils/gsheetClient';
@@ -77,6 +90,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavSection>('overview');
   const [plantFilter, setPlantFilter] = useState<PlantId>('ALL');
   const [areaFilter, setAreaFilter] = useState<AreaCode>('ALL');
+  const [dateFilter, setDateFilter] = useState<DateFilterState>(DEFAULT_DATE_FILTER);
   const [chatOpen, setChatOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [exporting, setExporting] = useState<'ppt' | 'pdf' | null>(null);
@@ -128,14 +142,17 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authSession?.token]);
 
+  const dateMeta = useMemo(() => getAvailableDateMetadata(dataset), [dataset]);
+  const hasDateFilter = isDateFilterActive(dateFilter);
+
   const vm = useMemo(
-    () => buildDashboardViewModel(dataset, plantFilter, areaFilter),
-    [dataset, plantFilter, areaFilter]
+    () => buildDashboardViewModel(dataset, plantFilter, areaFilter, dateFilter),
+    [dataset, plantFilter, areaFilter, dateFilter]
   );
 
   // Per-area headcount and turnover snapshot for dedicated vertical Area Filter Column
   const areaMetaMap = useMemo(() => {
-    const baseVm = buildDashboardViewModel(dataset, plantFilter, 'ALL');
+    const baseVm = buildDashboardViewModel(dataset, plantFilter, 'ALL', dateFilter);
     const map = new Map<AreaCode, { count: number; turnover?: number }>();
     map.set('ALL', {
       count: baseVm.totals.actManpowerTotal,
@@ -147,7 +164,7 @@ export default function App() {
     const adminZone = baseVm.zones.find((z) => z.areaCode === 'ADMIN');
     if (adminZone) map.set('ADMIN', { count: adminZone.totalNov2026 });
     return map;
-  }, [dataset, plantFilter]);
+  }, [dataset, plantFilter, dateFilter]);
 
   const handleExportPPT = async () => {
     setExporting('ppt');
@@ -256,17 +273,18 @@ export default function App() {
               <Filter className="w-3 h-3" />
               Lọc theo nhà máy
             </span>
-            {(plantFilter !== 'ALL' || areaFilter !== 'ALL') && (
+            {(plantFilter !== 'ALL' || areaFilter !== 'ALL' || hasDateFilter) && (
               <button
                 type="button"
                 onClick={() => {
                   setPlantFilter('ALL');
                   setAreaFilter('ALL');
+                  setDateFilter(DEFAULT_DATE_FILTER);
                 }}
                 className="inline-flex items-center gap-1 text-[11px] text-teal-300 hover:text-teal-200"
               >
                 <RotateCcw className="w-3 h-3" />
-                Đặt lại
+                Đặt lại tất cả
               </button>
             )}
           </div>
@@ -291,54 +309,6 @@ export default function App() {
                   }`}
                 >
                   {plant.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Bộ lọc Khu vực (Vertical inside unified sidebar) */}
-        <div className="border-t border-slate-800 pt-4">
-          <div className="px-3 mb-2 text-[11px] font-semibold text-slate-400">
-            Lọc theo khu vực
-          </div>
-          <div className="flex flex-col space-y-1">
-            {AREA_OPTIONS.map((opt) => {
-              const active = areaFilter === opt.code;
-              const meta = areaMetaMap.get(opt.code);
-              const overKpi =
-                typeof meta?.turnover === 'number' &&
-                opt.code !== 'ALL' &&
-                meta.turnover > vm.totals.kpiTargetPct;
-
-              return (
-                <button
-                  key={opt.code}
-                  type="button"
-                  onClick={() => setAreaFilter(opt.code)}
-                  className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-xs transition-colors whitespace-nowrap ${
-                    active
-                      ? 'bg-teal-700 text-white font-semibold'
-                      : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                  }`}
-                >
-                  <span className="truncate text-left">{opt.label}</span>
-                  {meta && (
-                    <span
-                      className={`font-mono tabular-nums text-[11px] shrink-0 ${
-                        active
-                          ? 'text-teal-100'
-                          : overKpi
-                            ? 'text-rose-400 font-bold'
-                            : 'text-slate-400'
-                      }`}
-                    >
-                      {meta.count}
-                      {typeof meta.turnover === 'number' && opt.code !== 'ALL'
-                        ? ` · ${meta.turnover.toFixed(1)}%`
-                        : ''}
-                    </span>
-                  )}
                 </button>
               );
             })}
@@ -425,6 +395,16 @@ export default function App() {
             <span className="text-xs text-slate-500 hidden md:inline truncate">
               {activeAreaLabel}
             </span>
+            {hasDateFilter && (
+              <>
+                <span className="text-slate-300 hidden xl:inline" aria-hidden="true">
+                  ·
+                </span>
+                <span className="text-xs font-medium text-teal-800 hidden xl:inline truncate">
+                  {vm.dateFilterLabel}
+                </span>
+              </>
+            )}
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -467,6 +447,187 @@ export default function App() {
 
         {/* Main Dashboard Viewport */}
         <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto space-y-6">
+          {/* Horizontal Filter Bar: Area Dropdown + Date/Month/Year Controls */}
+          {activeTab !== 'data' && (
+            <section
+              aria-label="Bộ lọc khu vực và thời gian"
+              className="bg-white border border-slate-200 rounded-xl px-4 py-3 no-print"
+            >
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-wrap xl:flex-nowrap items-end gap-2.5">
+                {/* Area Dropdown */}
+                <div className="col-span-2 sm:col-span-3 lg:min-w-[205px] xl:flex-1">
+                  <label
+                    htmlFor="horizontal-filter-area"
+                    className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500 mb-1"
+                  >
+                    <MapPin className="w-3 h-3 text-teal-700" />
+                    Khu vực
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="horizontal-filter-area"
+                      value={areaFilter}
+                      onChange={(e) => setAreaFilter(e.target.value as AreaCode)}
+                      className="w-full h-9 appearance-none pl-3 pr-8 text-xs font-medium bg-slate-50 border border-slate-200 hover:border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:border-teal-700 focus:bg-white transition-colors"
+                    >
+                      {AREA_OPTIONS.map((opt) => {
+                        const meta = areaMetaMap.get(opt.code);
+                        const suffix = meta
+                          ? ` (${meta.count}${
+                              typeof meta.turnover === 'number' && opt.code !== 'ALL'
+                                ? ` · ${meta.turnover.toFixed(1)}%`
+                                : ''
+                            })`
+                          : '';
+                        return (
+                          <option key={opt.code} value={opt.code}>
+                            {opt.label}
+                            {suffix}
+                          </option>
+                        );
+                      })}
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
+                  </div>
+                </div>
+
+                <div className="hidden xl:block w-px h-9 bg-slate-200 shrink-0 mx-0.5" aria-hidden="true" />
+
+                {/* Year Dropdown */}
+                <div className="xl:w-[104px] shrink-0">
+                  <label
+                    htmlFor="filter-year"
+                    className="flex items-center gap-1 text-[11px] font-medium text-slate-500 mb-1"
+                  >
+                    <Calendar className="w-3 h-3 text-slate-400" />
+                    Năm
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="filter-year"
+                      value={dateFilter.year}
+                      onChange={(e) => setDateFilter((prev) => ({ ...prev, year: e.target.value }))}
+                      className="w-full h-9 appearance-none pl-2.5 pr-7 text-xs font-medium bg-slate-50 border border-slate-200 hover:border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:border-teal-700 focus:bg-white transition-colors"
+                    >
+                      <option value="ALL">Tất cả</option>
+                      {dateMeta.years.map((y) => (
+                        <option key={y} value={y}>
+                          {y}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
+                  </div>
+                </div>
+
+                {/* Month Dropdown */}
+                <div className="xl:w-[118px] shrink-0">
+                  <label
+                    htmlFor="filter-month"
+                    className="block text-[11px] font-medium text-slate-500 mb-1"
+                  >
+                    Tháng
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="filter-month"
+                      value={dateFilter.month}
+                      onChange={(e) => setDateFilter((prev) => ({ ...prev, month: e.target.value }))}
+                      className="w-full h-9 appearance-none pl-2.5 pr-7 text-xs font-medium bg-slate-50 border border-slate-200 hover:border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:border-teal-700 focus:bg-white transition-colors"
+                    >
+                      <option value="ALL">Tất cả</option>
+                      {dateMeta.months.map((m) => (
+                        <option key={m} value={String(m)}>
+                          Tháng {String(m).padStart(2, '0')}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
+                  </div>
+                </div>
+
+                {/* Day Dropdown */}
+                <div className="xl:w-[110px] shrink-0">
+                  <label
+                    htmlFor="filter-day"
+                    className="block text-[11px] font-medium text-slate-500 mb-1"
+                  >
+                    Ngày
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="filter-day"
+                      value={dateFilter.day}
+                      onChange={(e) => setDateFilter((prev) => ({ ...prev, day: e.target.value }))}
+                      className="w-full h-9 appearance-none pl-2.5 pr-7 text-xs font-medium bg-slate-50 border border-slate-200 hover:border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:border-teal-700 focus:bg-white transition-colors"
+                    >
+                      <option value="ALL">Tất cả</option>
+                      {dateMeta.days.map((d) => (
+                        <option key={d} value={String(d)}>
+                          Ngày {String(d).padStart(2, '0')}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
+                  </div>
+                </div>
+
+                {/* Date From */}
+                <div className="xl:w-[140px] shrink-0">
+                  <label
+                    htmlFor="filter-date-from"
+                    className="block text-[11px] font-medium text-slate-500 mb-1"
+                  >
+                    Từ ngày
+                  </label>
+                  <input
+                    id="filter-date-from"
+                    type="date"
+                    value={dateFilter.dateFrom}
+                    min={dateMeta.minIso || undefined}
+                    max={dateFilter.dateTo || dateMeta.maxIso || undefined}
+                    onChange={(e) => setDateFilter((prev) => ({ ...prev, dateFrom: e.target.value }))}
+                    className="w-full h-9 px-2.5 text-xs font-mono tabular-nums bg-slate-50 border border-slate-200 hover:border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:border-teal-700 focus:bg-white transition-colors"
+                  />
+                </div>
+
+                {/* Date To */}
+                <div className="xl:w-[140px] shrink-0">
+                  <label
+                    htmlFor="filter-date-to"
+                    className="block text-[11px] font-medium text-slate-500 mb-1"
+                  >
+                    Đến ngày
+                  </label>
+                  <input
+                    id="filter-date-to"
+                    type="date"
+                    value={dateFilter.dateTo}
+                    min={dateFilter.dateFrom || dateMeta.minIso || undefined}
+                    max={dateMeta.maxIso || undefined}
+                    onChange={(e) => setDateFilter((prev) => ({ ...prev, dateTo: e.target.value }))}
+                    className="w-full h-9 px-2.5 text-xs font-mono tabular-nums bg-slate-50 border border-slate-200 hover:border-slate-300 text-slate-900 rounded-lg focus:outline-none focus:border-teal-700 focus:bg-white transition-colors"
+                  />
+                </div>
+
+                {/* Reset Horizontal Filters */}
+                <div className="shrink-0">
+                  <button
+                    type="button"
+                    disabled={areaFilter === 'ALL' && !hasDateFilter}
+                    onClick={() => {
+                      setAreaFilter('ALL');
+                      setDateFilter(DEFAULT_DATE_FILTER);
+                    }}
+                    className="h-9 px-3 inline-flex items-center justify-center gap-1.5 text-xs font-medium rounded-lg border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                    Đặt lại
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
           {activeTab === 'overview' && (
             <>
               <div ref={floorplanSectionRef}>
@@ -482,7 +643,10 @@ export default function App() {
                 <ExitReasonsTable vm={vm} />
               </div>
               <div ref={contractorSectionRef}>
-                <ContractorManagementSection vm={vm} />
+                <ContractorManagementSection
+                  vm={vm}
+                  onResetDateFilter={() => setDateFilter(DEFAULT_DATE_FILTER)}
+                />
               </div>
             </>
           )}
@@ -503,7 +667,12 @@ export default function App() {
 
           {activeTab === 'exit' && <ExitReasonsTable vm={vm} />}
 
-          {activeTab === 'contractor' && <ContractorManagementSection vm={vm} />}
+          {activeTab === 'contractor' && (
+            <ContractorManagementSection
+              vm={vm}
+              onResetDateFilter={() => setDateFilter(DEFAULT_DATE_FILTER)}
+            />
+          )}
 
           {activeTab === 'data' && (
             <DataConnectorPanel

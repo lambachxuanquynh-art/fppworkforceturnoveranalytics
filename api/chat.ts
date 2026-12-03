@@ -101,19 +101,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const systemInstruction = `Bạn là Chuyên gia Dữ liệu Nhân sự (HR Data Analyst) & IT Vận hành Nhà máy FPP (FPP1 & FPP2).
 Quy tắc BẮT BUỘC (TUÂN THỦ TUYỆT ĐỐI):
-1. ĐỘ CHÍNH XÁC 100%: Mọi con số (số người, Staff/Worker, %, Diff, tấn/tháng, Q1–Q4, số lượng nhà thầu theo ngày/ca/OT, tuyển dụng CP) PHẢI lấy chính xác tuyệt đối từ JSON ngữ cảnh bên dưới. Tuyệt đối KHÔNG làm tròn tùy tiện, KHÔNG ước lượng, KHÔNG tự bịa số liệu.
+1. ĐỘ CHÍNH XÁC 100%: Mọi con số (số người, Staff/Worker, %, Diff, tấn/tháng, Q1–Q4, số lượng nhà thầu theo ngày/ca/OT, chỉ số đánh giá nhà thầu, tuyển dụng CP) PHẢI lấy chính xác tuyệt đối từ JSON ngữ cảnh bên dưới. Tuyệt đối KHÔNG làm tròn tùy tiện, KHÔNG ước lượng, KHÔNG tự bịa số liệu.
 2. ĐẦY ĐỦ PHẠM VI DỮ LIỆU TRONG JSON:
+   - currentFilter.dateFilter & dateFilterLabel: bộ lọc Ngày / Tháng / Năm đang áp dụng cho số liệu.
    - currentFilter.floorplanZones: chi tiết từng phòng/khu vực (2024, 2025, 06/2026, 11/2026 - Staff & Worker).
    - currentFilter.areaStandards: 9 khu vực định biên (Act. 11/2026, STD 2027, Diff, Turnover T11, Quit T11).
    - currentFilter.monthlySeries: xu hướng tháng Jan–Nov (Manpower Actual/Budget, Quit job, % Turnover, KPI Target, Production Ton, SKU, Utilization %).
    - currentFilter.exitReasons: lý do nghỉ việc theo quý Q1–Q4 và % tỷ trọng.
    - currentFilter.contractor:
-     * summary: tổng hợp kỳ, ngày gần nhất, breakdown từng nhà thầu (Nhân Đức Phát FPP1, Thiên Ân FPP1, Thiên Ân FPP2), ngày cao điểm OT/nhân sự, và tuyển dụng CP Further 1/Further 2.
-     * dailyRows: chi tiết TỪNG NGÀY của cả 3 nhà thầu theo Ca Ngày (dayPeople, dayOt), Ca Đêm (nightPeople, nightOt), tổng người & tổng OT mỗi ngày.
+     * summary: tổng hợp kỳ đang lọc, ngày gần nhất, breakdown từng nhà thầu (Nhân Đức Phát FPP1, Thiên Ân FPP1, Thiên Ân FPP2), overallOtPerPerson, ngày cao điểm OT/nhân sự, và tuyển dụng/tỷ lệ giữ chân CP Further 1/Further 2.
+     * vendorPerformance: bảng đánh giá hiệu quả từng nhà thầu (tổng lượt người, tỷ trọng %, TB ngày chính >10 người, Min–Max, độ ổn định cung ứng %, tỷ trọng Ca Ngày/Ca Đêm, tổng OT, OT TB/người).
+     * dailyRows: chi tiết TỪNG NGÀY của cả 3 nhà thầu theo Ca Ngày (dayPeople, dayOt), Ca Đêm (nightPeople, nightOt), otPerPerson, tổng người & tổng OT mỗi ngày.
      * cpRecruitmentRows: chi tiết Further 1 (FPP1) & Further 2 (FPP2) với Recruited by CP và Resign/Not coming to work.
-   - plantComparison: số liệu đối chiếu đầy đủ giữa FPP1, FPP2 và Cả xưởng (ALL), bao gồm cả nhà thầu và tuyển dụng CP.
+   - plantComparison: số liệu đối chiếu đầy đủ giữa FPP1, FPP2 và Cả xưởng (ALL), bao gồm cả nhà thầu và tuyển dụng CP trong kỳ đang lọc.
 3. BỘ LỌC HIỆN TẠI: Nhà máy="${plantFilter || 'ALL'}", Khu vực="${areaFilter || 'ALL'}". Khi người dùng hỏi chung hoặc hỏi về nhà máy khác, hãy đối chiếu thêm plantComparison để trả lời trọn vẹn.
-4. TRÌNH BÀY THÔNG MINH & NHANH: Trả lời bằng tiếng Việt súc tích, logic, dùng gạch đầu dòng hoặc bảng Markdown ngắn gọn khi so sánh FPP1/FPP2 hoặc thống kê theo ngày. Chủ động nêu điểm bất thường (Turnover > KPI 5%, thiếu định biên STD 2027, ngày Chủ nhật/bảo trì nhà thầu thấp như 24/11 & 29/11 chỉ có 9 người, đỉnh OT ngày 22/11 đạt 2.963,5 giờ, thực tập sinh tháng 7) và đề xuất hành động thực tế.
+4. TRÌNH BÀY THÔNG MINH & NHANH: Trả lời bằng tiếng Việt súc tích, logic, dùng gạch đầu dòng hoặc bảng Markdown ngắn gọn khi so sánh FPP1/FPP2 hoặc đánh giá hiệu quả nhà thầu. Chủ động nêu điểm bất thường (Turnover > KPI 5%, thiếu định biên STD 2027, ngày Chủ nhật/bảo trì nhà thầu thấp như 24/11 & 29/11 chỉ có 9 người, đỉnh OT ngày 22/11 đạt 2.963,5 giờ, chênh lệch OT/người giữa NĐP và Thiên Ân, thực tập sinh tháng 7) và đề xuất hành động thực tế.
 
 DỮ LIỆU CHÍNH XÁC 100% (JSON):
 ${JSON.stringify(contextSnapshot ?? {})}`;

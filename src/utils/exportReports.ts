@@ -102,11 +102,11 @@ export async function exportToPPT(vm: DashboardViewModel, dataset: WorkforceData
   const plantLabel = vm.plantFilter === 'ALL' ? 'Cả xưởng (FPP1 + FPP2)' : vm.plantFilter;
   const areaLabel = vm.areaFilter === 'ALL' ? 'Tất cả khu vực' : vm.areaFilter;
   const dateStr = new Date().toLocaleDateString('vi-VN');
-  const subtitle = `${plantLabel} · ${areaLabel} · ${dateStr}`;
+  const subtitle = `${plantLabel} · ${areaLabel}${vm.dateFilterLabel !== 'Tất cả thời gian' ? ` · ${vm.dateFilterLabel}` : ''} · ${dateStr}`;
 
-  const vmFpp1 = buildDashboardViewModel(dataset, 'FPP1', vm.areaFilter);
-  const vmFpp2 = buildDashboardViewModel(dataset, 'FPP2', vm.areaFilter);
-  const vmAll = buildDashboardViewModel(dataset, 'ALL', vm.areaFilter);
+  const vmFpp1 = buildDashboardViewModel(dataset, 'FPP1', vm.areaFilter, vm.dateFilter);
+  const vmFpp2 = buildDashboardViewModel(dataset, 'FPP2', vm.areaFilter, vm.dateFilter);
+  const vmAll = buildDashboardViewModel(dataset, 'ALL', vm.areaFilter, vm.dateFilter);
 
   // =========================================================================
   // SLIDE 1: 7 Native Editable KPI Cards + FPP1 vs FPP2 Comparison Table
@@ -1099,83 +1099,251 @@ export async function exportToPPT(vm: DashboardViewModel, dataset: WorkforceData
   // =========================================================================
   // SLIDE 10: Native Editable Contractor Headcount & OT Trend Chart
   // =========================================================================
-  const s10 = pptx.addSlide();
-  addSlideHeader(pptx, s10, 'BIỂU ĐỒ NHÂN CÔNG & TĂNG CA NHÀ THẦU THEO NGÀY (CHỈNH SỬA TRỰC TIẾP)', subtitle);
+  if (vm.contractor.days.length > 0) {
+    const s10 = pptx.addSlide();
+    addSlideHeader(pptx, s10, 'BIỂU ĐỒ NHÂN CÔNG & TĂNG CA NHÀ THẦU THEO NGÀY (CHỈNH SỬA TRỰC TIẾP)', subtitle);
 
-  const dayLabels = vm.contractor.days.map((d) => d.date.slice(0, 5));
-  s10.addChart(
-    [
-      {
-        type: pptx.ChartType.bar,
-        data: [
-          ...(showFpp1
-            ? [
-                {
-                  name: 'NĐP FPP1 (Người)',
-                  labels: dayLabels,
-                  values: vm.contractor.days.map((d) => d.ndpFpp1People),
-                },
-                {
-                  name: 'Thiên Ân FPP1 (Người)',
-                  labels: dayLabels,
-                  values: vm.contractor.days.map((d) => d.taFpp1People),
-                },
-              ]
-            : []),
-          ...(showFpp2
-            ? [
-                {
-                  name: 'Thiên Ân FPP2 (Người)',
-                  labels: dayLabels,
-                  values: vm.contractor.days.map((d) => d.taFpp2People),
-                },
-              ]
-            : []),
-        ],
-        options: {
-          barDir: 'col',
-          barGrouping: 'stacked',
-          chartColors: showFpp1 && showFpp2 ? ['0284C7', '0F766E', '1D4ED8'] : showFpp1 ? ['0284C7', '0F766E'] : ['1D4ED8'],
+    const dayLabels = vm.contractor.days.map((d) => d.date.slice(0, 5));
+    s10.addChart(
+      [
+        {
+          type: pptx.ChartType.bar,
+          data: [
+            ...(showFpp1
+              ? [
+                  {
+                    name: 'NĐP FPP1 (Người)',
+                    labels: dayLabels,
+                    values: vm.contractor.days.map((d) => d.ndpFpp1People),
+                  },
+                  {
+                    name: 'Thiên Ân FPP1 (Người)',
+                    labels: dayLabels,
+                    values: vm.contractor.days.map((d) => d.taFpp1People),
+                  },
+                ]
+              : []),
+            ...(showFpp2
+              ? [
+                  {
+                    name: 'Thiên Ân FPP2 (Người)',
+                    labels: dayLabels,
+                    values: vm.contractor.days.map((d) => d.taFpp2People),
+                  },
+                ]
+              : []),
+          ],
+          options: {
+            barDir: 'col',
+            barGrouping: 'stacked',
+            chartColors: showFpp1 && showFpp2 ? ['0284C7', '0F766E', '1D4ED8'] : showFpp1 ? ['0284C7', '0F766E'] : ['1D4ED8'],
+          },
         },
-      },
+        {
+          type: pptx.ChartType.line,
+          data: [
+            {
+              name: 'Tổng OT (Giờ)',
+              labels: dayLabels,
+              values: vm.contractor.days.map((d) => d.filteredTotalOt),
+            },
+          ],
+          options: {
+            secondaryValAxis: true,
+            secondaryCatAxis: true,
+            chartColors: ['D97706'],
+            lineDataSymbol: 'circle',
+            lineSize: 2.5,
+            showValue: true,
+            dataLabelFontSize: 8,
+          },
+        },
+      ],
+      undefined as unknown as never[],
       {
-        type: pptx.ChartType.line,
-        data: [
+        x: 0.4,
+        y: 0.92,
+        w: 12.53,
+        h: 5.95,
+        showLegend: true,
+        legendPos: 'b',
+        showTitle: true,
+        title: 'Số người theo nhà thầu (Cột chồng) & Tổng giờ OT (Đường cam)',
+        titleFontSize: 12,
+        catAxes: [{ catAxisLabelFontSize: 9 }, { catAxisHidden: true }],
+        valAxes: [
+          { showValAxisTitle: true, valAxisTitle: 'Số người (Người)', valAxisLabelFontSize: 9.5 },
+          { showValAxisTitle: true, valAxisTitle: 'Tổng giờ OT (Giờ)', valAxisLabelFontSize: 9.5 },
+        ],
+      }
+    );
+
+    // =========================================================================
+    // SLIDE 11: Native Editable Contractor Performance Evaluation & CP Retention
+    // =========================================================================
+    const s11 = pptx.addSlide();
+    addSlideHeader(pptx, s11, 'ĐÁNH GIÁ HIỆU QUẢ NHÀ THẦU: QUY MÔ, CƯỜNG ĐỘ OT & ỔN ĐỊNH', subtitle);
+
+    const vendorLabels = vm.contractor.vendorPerformance.map((v) => v.vendorName);
+    if (vendorLabels.length > 0) {
+      s11.addChart(
+        [
           {
-            name: 'Tổng OT (Giờ)',
-            labels: dayLabels,
-            values: vm.contractor.days.map((d) => d.filteredTotalOt),
+            type: pptx.ChartType.bar,
+            data: [
+              {
+                name: 'Ca Ngày (Lượt người)',
+                labels: vendorLabels,
+                values: vm.contractor.vendorPerformance.map((v) => v.dayPeopleShifts),
+              },
+              {
+                name: 'Ca Đêm (Lượt người)',
+                labels: vendorLabels,
+                values: vm.contractor.vendorPerformance.map((v) => v.nightPeopleShifts),
+              },
+            ],
+            options: {
+              barDir: 'col',
+              barGrouping: 'stacked',
+              chartColors: ['0EA5E9', '1E293B'],
+              showValue: true,
+              dataLabelFontSize: 8,
+            },
+          },
+          {
+            type: pptx.ChartType.line,
+            data: [
+              {
+                name: 'OT TB / người (Giờ)',
+                labels: vendorLabels,
+                values: vm.contractor.vendorPerformance.map((v) => v.otPerPerson),
+              },
+            ],
+            options: {
+              secondaryValAxis: true,
+              secondaryCatAxis: true,
+              chartColors: ['DC2626'],
+              lineDataSymbol: 'diamond',
+              lineSize: 2.5,
+              showValue: true,
+              dataLabelFontSize: 9,
+            },
           },
         ],
-        options: {
-          secondaryValAxis: true,
-          secondaryCatAxis: true,
-          chartColors: ['D97706'],
-          lineDataSymbol: 'circle',
-          lineSize: 2.5,
-          showValue: true,
-          dataLabelFontSize: 8,
-        },
-      },
-    ],
-    undefined as unknown as never[],
-    {
-      x: 0.4,
-      y: 0.92,
-      w: 12.53,
-      h: 5.95,
-      showLegend: true,
-      legendPos: 'b',
-      showTitle: true,
-      title: 'Số người theo nhà thầu (Cột chồng) & Tổng giờ OT (Đường cam)',
-      titleFontSize: 12,
-      catAxes: [{ catAxisLabelFontSize: 9 }, { catAxisHidden: true }],
-      valAxes: [
-        { showValAxisTitle: true, valAxisTitle: 'Số người (Người)', valAxisLabelFontSize: 9.5 },
-        { showValAxisTitle: true, valAxisTitle: 'Tổng giờ OT (Giờ)', valAxisLabelFontSize: 9.5 },
-      ],
+        undefined as unknown as never[],
+        {
+          x: 0.4,
+          y: 0.9,
+          w: 6.15,
+          h: 3.45,
+          showLegend: true,
+          legendPos: 'b',
+          showTitle: true,
+          title: 'Cơ cấu Ca Ngày/Đêm (Lượt) & Cường độ OT/người',
+          titleFontSize: 10.5,
+          catAxes: [{ catAxisLabelFontSize: 8.5 }, { catAxisHidden: true }],
+          valAxes: [
+            { showValAxisTitle: true, valAxisTitle: 'Lượt người', valAxisLabelFontSize: 8.5 },
+            { showValAxisTitle: true, valAxisTitle: 'OT TB/người (g)', valAxisLabelFontSize: 8.5 },
+          ],
+        }
+      );
     }
-  );
+
+    s11.addChart(
+      pptx.ChartType.line,
+      [
+        ...(showFpp1
+          ? [
+              {
+                name: 'NĐP FPP1 (g/ng)',
+                labels: dayLabels,
+                values: vm.contractor.days.map((d) => d.ndpFpp1OtPerPerson),
+              },
+              {
+                name: 'Thiên Ân FPP1 (g/ng)',
+                labels: dayLabels,
+                values: vm.contractor.days.map((d) => d.taFpp1OtPerPerson),
+              },
+            ]
+          : []),
+        ...(showFpp2
+          ? [
+              {
+                name: 'Thiên Ân FPP2 (g/ng)',
+                labels: dayLabels,
+                values: vm.contractor.days.map((d) => d.taFpp2OtPerPerson),
+              },
+            ]
+          : []),
+      ],
+      {
+        x: 6.75,
+        y: 0.9,
+        w: 6.18,
+        h: 3.45,
+        chartColors: showFpp1 && showFpp2 ? ['0284C7', '0F766E', '1D4ED8'] : showFpp1 ? ['0284C7', '0F766E'] : ['1D4ED8'],
+        showLegend: true,
+        legendPos: 'b',
+        showTitle: true,
+        title: 'Xu hướng giờ OT bình quân / người / ngày',
+        titleFontSize: 10.5,
+        lineDataSymbol: 'circle',
+        lineSize: 2,
+        catAxisLabelFontSize: 8,
+        valAxisLabelFontSize: 8.5,
+      }
+    );
+
+    const perfHeader = [
+      [
+        { text: 'Nhà thầu', options: { bold: true, fill: { color: '0F172A' }, color: 'FFFFFF' } },
+        { text: 'Tổng lượt người', options: { bold: true, fill: { color: '0F172A' }, color: 'FFFFFF', align: 'right' as const } },
+        { text: 'Tỷ trọng (%)', options: { bold: true, fill: { color: '0F172A' }, color: 'FFFFFF', align: 'right' as const } },
+        { text: 'TB ngày chính', options: { bold: true, fill: { color: '0F172A' }, color: 'FFFFFF', align: 'right' as const } },
+        { text: 'Min – Max', options: { bold: true, fill: { color: '0F172A' }, color: 'FFFFFF', align: 'right' as const } },
+        { text: 'Độ ổn định (%)', options: { bold: true, fill: { color: '0F172A' }, color: 'FFFFFF', align: 'right' as const } },
+        { text: 'Ca Ngày / Đêm', options: { bold: true, fill: { color: '0F172A' }, color: 'FFFFFF', align: 'right' as const } },
+        { text: 'Tổng giờ OT', options: { bold: true, fill: { color: '0F172A' }, color: 'FFFFFF', align: 'right' as const } },
+        { text: 'OT TB/người', options: { bold: true, fill: { color: '0F172A' }, color: 'FFFFFF', align: 'right' as const } },
+      ],
+    ];
+    const perfRows = vm.contractor.vendorPerformance.map((v, idx) => {
+      const bg = idx % 2 === 0 ? 'FFFFFF' : 'F1F5F9';
+      return [
+        { text: v.vendorName, options: { fill: { color: bg }, bold: true } },
+        { text: v.totalPeopleShifts.toLocaleString(), options: { fill: { color: bg }, align: 'right' as const } },
+        { text: `${v.peopleSharePct.toFixed(1)}%`, options: { fill: { color: bg }, align: 'right' as const } },
+        { text: `${v.avgActiveDayPeople} ng (${v.activeDays}n)`, options: { fill: { color: bg }, align: 'right' as const } },
+        { text: `${v.minActiveDayPeople}–${v.maxActiveDayPeople}`, options: { fill: { color: bg }, align: 'right' as const } },
+        { text: `${v.stabilityPct.toFixed(1)}%`, options: { fill: { color: bg }, bold: true, color: '15803D', align: 'right' as const } },
+        { text: `${v.daySharePct.toFixed(1)}% / ${v.nightSharePct.toFixed(1)}%`, options: { fill: { color: bg }, align: 'right' as const } },
+        { text: `${v.totalOtHours.toLocaleString()}g`, options: { fill: { color: bg }, align: 'right' as const } },
+        { text: `${v.otPerPerson.toFixed(2)}g`, options: { fill: { color: 'FEF3C7' }, bold: true, align: 'right' as const } },
+      ];
+    });
+
+    s11.addTable([...perfHeader, ...perfRows], {
+      x: 0.4,
+      y: 4.55,
+      w: 12.53,
+      fontSize: 9,
+      border: { pt: 0.5, color: 'CBD5E1' },
+      rowH: 0.45,
+    });
+
+    s11.addText(
+      `Tuyển dụng CP: Tuyển mới ${vm.contractor.cpRecruitedTotal} · Thực giữ lại ${vm.contractor.cpNetTotal} (${vm.contractor.cpRetentionRateTotal}%) · Nghỉ/không đến ${vm.contractor.cpResignTotal}. Độ ổn định = 100% × (1 - Độ lệch chuẩn / TB) trên ngày sản xuất chính (>10 người).`,
+      {
+        x: 0.4,
+        y: 6.55,
+        w: 12.53,
+        h: 0.45,
+        fontSize: 8.5,
+        color: '475569',
+      }
+    );
+  }
 
   const fileName = `FPP_Workforce_EditableReport_${vm.plantFilter}_${new Date().toISOString().slice(0, 10)}.pptx`;
   await pptx.writeFile({ fileName });

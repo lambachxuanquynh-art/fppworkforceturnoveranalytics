@@ -42,12 +42,26 @@ export const TurnoverAnalyticsSection: React.FC<TurnoverAnalyticsSectionProps> =
 
   const internCallout = monthlySeries.find((m) => m.note && m.note.trim().length > 0);
 
+  const latestMonthLabel =
+    monthlySeries.length > 0 ? `T${monthlySeries[monthlySeries.length - 1].monthIndex}` : 'T11';
+  const periodLabel =
+    monthlySeries.length === 1
+      ? `Tháng ${monthlySeries[0].monthIndex}`
+      : monthlySeries.length > 1
+        ? `${monthlySeries[0].monthLabel}–${monthlySeries[monthlySeries.length - 1].monthLabel}`
+        : 'Jan–Nov';
+
   return (
     <div className="space-y-6">
+      {vm.monthlyFilterNote && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900">
+          {vm.monthlyFilterNote}
+        </div>
+      )}
       {/* KPI Header Strip (matches Page 3 Top Cards + Page 4 Bottom KPI Strip) */}
       <div ref={kpiStripRef} className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
         <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="text-xs text-slate-500 font-medium">Avg. Turnover (Jan–Nov)</div>
+          <div className="text-xs text-slate-500 font-medium">Avg. Turnover ({periodLabel})</div>
           <div className="mt-1.5 flex items-center justify-between gap-2">
             <span
               className={`font-mono tabular-nums text-2xl font-bold ${
@@ -91,7 +105,7 @@ export const TurnoverAnalyticsSection: React.FC<TurnoverAnalyticsSectionProps> =
           <div className="mt-1.5 font-mono tabular-nums text-2xl font-bold text-slate-900">
             {totals.latestActual.toLocaleString()}
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">Người (Hiện diện T11)</div>
+          <div className="mt-1 text-[11px] text-slate-500">Người (Hiện diện {latestMonthLabel})</div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-4">
@@ -109,7 +123,7 @@ export const TurnoverAnalyticsSection: React.FC<TurnoverAnalyticsSectionProps> =
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-4">
-          <div className="text-xs text-slate-500 font-medium">Sản lượng T11</div>
+          <div className="text-xs text-slate-500 font-medium">Sản lượng {latestMonthLabel}</div>
           <div className="mt-1.5 font-mono tabular-nums text-2xl font-bold text-emerald-700">
             {totals.latestProduction.toLocaleString()}
           </div>
