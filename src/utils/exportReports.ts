@@ -945,7 +945,8 @@ export async function exportToPPT(vm: DashboardViewModel, dataset: WorkforceData
     { text: 'TỔNG OT\n(GIỜ)', options: { bold: true, fill: { color: 'D97706' }, color: 'FFFFFF', align: 'right' as const } },
   ];
 
-  const cBodyRows = vm.contractor.days.slice(-13).map((d, i) => {
+  const displayedDays = vm.contractor.days.slice(-13);
+  const cBodyRows = displayedDays.map((d, i) => {
     const bg = i % 2 === 0 ? 'FFFFFF' : 'F1F5F9';
     return [
       { text: d.date, options: { fill: { color: bg }, bold: true } },
@@ -968,13 +969,55 @@ export async function exportToPPT(vm: DashboardViewModel, dataset: WorkforceData
     ];
   });
 
-  s9.addTable([cHeaderRow, ...cBodyRows], {
+  const dayCount = vm.contractor.days.length;
+  const cTotalRow = [
+    { text: `Tổng (${dayCount} ngày)`, options: { fill: { color: '0F172A' }, color: 'FFFFFF', bold: true } },
+    ...(showFpp1
+      ? [
+          { text: vm.contractor.ndpFpp1TotalPeopleShifts.toLocaleString(), options: { fill: { color: '0F172A' }, color: 'FFFFFF', bold: true, align: 'right' as const } },
+          { text: vm.contractor.ndpFpp1TotalOt.toLocaleString(), options: { fill: { color: '0F172A' }, color: 'FFFFFF', bold: true, align: 'right' as const } },
+          { text: vm.contractor.taFpp1TotalPeopleShifts.toLocaleString(), options: { fill: { color: '0F172A' }, color: 'FFFFFF', bold: true, align: 'right' as const } },
+          { text: vm.contractor.taFpp1TotalOt.toLocaleString(), options: { fill: { color: '0F172A' }, color: 'FFFFFF', bold: true, align: 'right' as const } },
+        ]
+      : []),
+    ...(showFpp2
+      ? [
+          { text: vm.contractor.taFpp2TotalPeopleShifts.toLocaleString(), options: { fill: { color: '0F172A' }, color: 'FFFFFF', bold: true, align: 'right' as const } },
+          { text: vm.contractor.taFpp2TotalOt.toLocaleString(), options: { fill: { color: '0F172A' }, color: 'FFFFFF', bold: true, align: 'right' as const } },
+        ]
+      : []),
+    { text: vm.contractor.totalPeopleShifts.toLocaleString(), options: { fill: { color: 'B45309' }, color: 'FFFFFF', bold: true, align: 'right' as const } },
+    { text: vm.contractor.totalOtHours.toLocaleString(), options: { fill: { color: 'B45309' }, color: 'FFFFFF', bold: true, align: 'right' as const } },
+  ];
+
+  const avgVal = (total: number) => (dayCount > 0 ? (Math.round((total / dayCount) * 10) / 10).toLocaleString() : '0');
+  const cAvgRow = [
+    { text: 'TB / ngày', options: { fill: { color: 'E2E8F0' }, color: '0F172A', bold: true } },
+    ...(showFpp1
+      ? [
+          { text: avgVal(vm.contractor.ndpFpp1TotalPeopleShifts), options: { fill: { color: 'E2E8F0' }, bold: true, align: 'right' as const } },
+          { text: avgVal(vm.contractor.ndpFpp1TotalOt), options: { fill: { color: 'E2E8F0' }, bold: true, align: 'right' as const } },
+          { text: avgVal(vm.contractor.taFpp1TotalPeopleShifts), options: { fill: { color: 'E2E8F0' }, bold: true, align: 'right' as const } },
+          { text: avgVal(vm.contractor.taFpp1TotalOt), options: { fill: { color: 'E2E8F0' }, bold: true, align: 'right' as const } },
+        ]
+      : []),
+    ...(showFpp2
+      ? [
+          { text: avgVal(vm.contractor.taFpp2TotalPeopleShifts), options: { fill: { color: 'E2E8F0' }, bold: true, align: 'right' as const } },
+          { text: avgVal(vm.contractor.taFpp2TotalOt), options: { fill: { color: 'E2E8F0' }, bold: true, align: 'right' as const } },
+        ]
+      : []),
+    { text: String(vm.contractor.avgDailyPeople), options: { fill: { color: 'FDE68A' }, bold: true, align: 'right' as const } },
+    { text: String(vm.contractor.avgDailyOt), options: { fill: { color: 'FDE68A' }, bold: true, align: 'right' as const } },
+  ];
+
+  s9.addTable([cHeaderRow, ...cBodyRows, cTotalRow, cAvgRow], {
     x: 0.4,
     y: 0.9,
     w: 8.6,
-    fontSize: 8.5,
+    fontSize: 8,
     border: { pt: 0.5, color: 'CBD5E1' },
-    rowH: 0.41,
+    rowH: 0.36,
   });
 
   // Right side: Contractor KPI Summary + CP Recruitment (Further 1 & 2) Table
@@ -1015,32 +1058,40 @@ export async function exportToPPT(vm: DashboardViewModel, dataset: WorkforceData
     w: 3.73,
     fontSize: 9.5,
     border: { pt: 0.5, color: 'CBD5E1' },
-    rowH: 0.48,
+    rowH: 0.45,
   });
 
   s9.addShape(pptx.ShapeType.roundRect, {
     x: 9.2,
-    y: 3.6,
+    y: 3.45,
     w: 3.73,
-    h: 2.9,
+    h: 3.45,
     fill: { color: '0F172A' },
     line: { color: '0F172A', pt: 0 },
     rectRadius: 0.06,
   });
   s9.addText(
     [
-      { text: 'TỔNG HỢP NHÀ THẦU\n\n', options: { bold: true, fontSize: 11, color: '34D399' } },
-      { text: `Ngày gần nhất (${vm.contractor.latestDate}):\n`, options: { fontSize: 9.5, color: '94A3B8' } },
-      { text: `• Tổng người: ${vm.contractor.latestTotalPeople} người\n`, options: { fontSize: 11, bold: true, color: 'FFFFFF' } },
-      { text: `• Tổng OT: ${vm.contractor.latestTotalOt} giờ\n\n`, options: { fontSize: 11, bold: true, color: 'FBBF24' } },
-      { text: `Trung bình ngày: ${vm.contractor.avgDailyPeople} người\n`, options: { fontSize: 10, color: 'E2E8F0' } },
-      { text: `Tổng OT kỳ báo cáo: ${vm.contractor.totalOtHours.toLocaleString()} giờ`, options: { fontSize: 10, color: 'E2E8F0' } },
+      { text: `TỔNG HỢP NHÀ THẦU (${dayCount} NGÀY)\n\n`, options: { bold: true, fontSize: 10.5, color: '34D399' } },
+      { text: `Ngày gần nhất (${vm.contractor.latestDate}):\n`, options: { fontSize: 9, color: '94A3B8' } },
+      { text: `• Tổng: ${vm.contractor.latestTotalPeople} người | ${vm.contractor.latestTotalOt} giờ OT\n`, options: { fontSize: 10, bold: true, color: 'FFFFFF' } },
+      ...(showFpp1
+        ? [
+            { text: `• NĐP FPP1: ${vm.contractor.latestNdpFpp1People} người (${vm.contractor.latestNdpFpp1Ot}g OT)\n`, options: { fontSize: 9, color: '7DD3FC' } },
+            { text: `• Thiên Ân FPP1: ${vm.contractor.latestTaFpp1People} người (${vm.contractor.latestTaFpp1Ot}g OT)\n`, options: { fontSize: 9, color: '5EEAD4' } },
+          ]
+        : []),
+      ...(showFpp2
+        ? [{ text: `• Thiên Ân FPP2: ${vm.contractor.latestTaFpp2People} người (${vm.contractor.latestTaFpp2Ot}g OT)\n`, options: { fontSize: 9, color: '93C5FD' } }]
+        : []),
+      { text: `\nTB ngày: ${vm.contractor.avgDailyPeople} người | ${vm.contractor.avgDailyOt}g OT\n`, options: { fontSize: 9.5, bold: true, color: 'FBBF24' } },
+      { text: `Tổng lượt: ${vm.contractor.totalPeopleShifts.toLocaleString()} | Tổng OT: ${vm.contractor.totalOtHours.toLocaleString()}g`, options: { fontSize: 9.5, color: 'E2E8F0' } },
     ],
     {
-      x: 9.38,
-      y: 3.78,
-      w: 3.38,
-      h: 2.55,
+      x: 9.36,
+      y: 3.6,
+      w: 3.42,
+      h: 3.15,
       valign: 'top',
     }
   );

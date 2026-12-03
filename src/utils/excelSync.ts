@@ -54,9 +54,173 @@ function normalizeAreaCode(val: unknown): Exclude<AreaCode, 'ALL'> {
 
 function num(val: unknown, fallback = 0): number {
   if (typeof val === 'number' && !Number.isNaN(val)) return val;
-  const cleaned = String(val ?? '').replace(/[%,\s]/g, '');
+  const raw = String(val ?? '').trim().replace(/[%\s]/g, '');
+  if (!raw) return fallback;
+
+  // Handle European/VN formatted numbers like "2.963,5" -> "2963.5"
+  if (/^-?\d{1,3}(?:\.\d{3})+,\d+$/.test(raw)) {
+    const parsed = Number(raw.replace(/\./g, '').replace(',', '.'));
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+  // Handle single decimal comma like "128,5" or "4,16" (not 3-digit thousands like "1,354")
+  if (/^-?\d+,\d{1,2}$/.test(raw)) {
+    const parsed = Number(raw.replace(',', '.'));
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+
+  const cleaned = raw.replace(/,/g, '');
   const parsed = Number(cleaned);
   return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+export function normalizeDateValue(
+  rawVal: unknown,
+  formattedText?: string,
+  date1904 = false
+): string {
+  const fmt = (formattedText ?? '').trim();
+
+  // 1. Check Google Visualization Date(year, monthIndex0, day)
+  if (typeof rawVal === 'string') {
+    const gvizMatch = rawVal.trim().match(/^Date\(\s*(\d{4})\s*,\s*(\d{1,2})\s*,\s*(\d{1,2})/);
+    if (gvizMatch) {
+      // If Google Sheet formatted text is already DD/MM/YYYY or D/M/YYYY (preserves exact displayed date even on US-locale sheets)
+      const dmyFmt = fmt.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
+      if (dmyFmt) {
+        const y = dmyFmt[3].length === 2 ? `20${dmyFmt[3]}` : dmyFmt[3];
+        return `${pad2(Number(dmyFmt[1]))}/${pad2(Number(dmyFmt[2]))}/${y}`;
+      }
+      const year = Number(gvizMatch[1]);
+      const month = Number(gvizMatch[2]) + 1;
+      const day = Number(gvizMatch[3]);
+      return `${pad2(day)}/${pad2(month)}/${year}`;
+    }
+  }
+
+  // 2. If formattedText already has DD/MM/YYYY or D/M/YYYY (e.g. from Google Sheets cell.w / cell.f)
+  if (fmt && !fmt.includes('#')) {
+    const dmy = fmt.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
+    if (dmy) {
+      const y = dmy[3].length === 2 ? `20${dmy[3]}` : dmy[3];
+      return `${pad2(Number(dmy[1]))}/${pad2(Number(dmy[2]))}/${y}`;
+    }
+    const iso = fmt.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?:\s.*)?$/);
+    if (iso) {
+      return `${pad2(Number(iso[3]))}/${pad2(Number(iso[2]))}/${iso[1]}`;
+    }
+    const dmOnly = fmt.match(/^(\d{1,2})[/-](\d{1,2})$/);
+    if (dmOnly) {
+      return `${pad2(Number(dmOnly[1]))}/${pad2(Number(dmOnly[2]))}`;
+    }
+  }
+
+  // 3. JS Date object
+  if (rawVal instanceof Date && !Number.isNaN(rawVal.getTime())) {
+    const shifted = new Date(rawVal.getTime() + 12 * 3600 * 1000);
+    return `${pad2(shifted.getUTCDate())}/${pad2(shifted.getUTCMonth() + 1)}/${shifted.getUTCFullYear()}`;
+  }
+
+  // 4. Excel serial number
+  if (typeof rawVal === 'number' && Number.isFinite(rawVal) && rawVal >= 20000 && rawVal <= 90000) {
+    const parsed = XLSX.SSF.parse_date_code(rawVal, { date1904 });
+    if (parsed && parsed.y && parsed.m && parsed.d) {
+      return `${pad2(parsed.d)}/${pad2(parsed.m)}/${parsed.y}`;
+    }
+  }
+
+  // 5. String formats
+  const str = (fmt || String(rawVal ?? '')).trim();
+  if (!str) return '';
+
+  // Numeric string representing Excel serial
+  if (/^\d{5}(?:\.\d+)?$/.test(str)) {
+    const serial = Number(str);
+    if (serial >= 20000 && serial <= 90000) {
+      const parsed = XLSX.SSF.parse_date_code(serial, { date1904 });
+      if (parsed && parsed.y && parsed.m && parsed.d) {
+        return `${pad2(parsed.d)}/${pad2(parsed.m)}/${parsed.y}`;
+      }
+    }
+  }
+
+  const dmyStr = str.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
+  if (dmyStr) {
+    const y = dmyStr[3].length === 2 ? `20${dmyStr[3]}` : dmyStr[3];
+    return `${pad2(Number(dmyStr[1]))}/${pad2(Number(dmyStr[2]))}/${y}`;
+  }
+
+  const isoStr = str.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?:[T\s].*)?$/);
+  if (isoStr) {
+    return `${pad2(Number(isoStr[3]))}/${pad2(Number(isoStr[2]))}/${isoStr[1]}`;
+  }
+
+  return str;
+}
+
+function isDateColumnName(header: string): boolean {
+  const h = header.trim().toLowerCase();
+  return h === 'ngay' || h === 'ngày' || h === 'date';
+}
+
+export function sheetToRowsWithExactDates(
+  ws: XLSX.WorkSheet | undefined,
+  date1904 = false
+): Record<string, unknown>[] {
+  if (!ws || !ws['!ref']) return [];
+  const range = XLSX.utils.decode_range(ws['!ref']);
+  if (range.e.r <= range.s.r) return [];
+
+  const headers: string[] = [];
+  for (let c = range.s.c; c <= range.e.c; c++) {
+    const headerCell = ws[XLSX.utils.encode_cell({ r: range.s.r, c })];
+    const h = headerCell ? String(headerCell.w ?? headerCell.v ?? '').trim() : '';
+    headers.push(h || `Col_${c}`);
+  }
+
+  const rows: Record<string, unknown>[] = [];
+  for (let r = range.s.r + 1; r <= range.e.r; r++) {
+    const obj: Record<string, unknown> = {};
+    let hasValue = false;
+
+    for (let c = range.s.c; c <= range.e.c; c++) {
+      const header = headers[c - range.s.c];
+      if (!header) continue;
+      const cell = ws[XLSX.utils.encode_cell({ r, c })];
+      if (!cell) continue;
+
+      let val: unknown = cell.v ?? cell.w ?? '';
+      const formatted = typeof cell.w === 'string' ? cell.w.trim() : undefined;
+      const isDateCell =
+        cell.t === 'd' ||
+        (cell.t === 'n' &&
+          typeof cell.v === 'number' &&
+          ((typeof cell.z === 'string' && XLSX.SSF.is_date(cell.z)) ||
+            (isDateColumnName(header) && cell.v >= 20000 && cell.v <= 90000)));
+
+      if (isDateCell || (isDateColumnName(header) && val !== '' && val !== null && val !== undefined)) {
+        const normalized = normalizeDateValue(cell.v, formatted, date1904);
+        const lower = normalized.toLowerCase();
+        if (lower && lower !== 'total' && !lower.includes('tổng')) {
+          val = normalized;
+        } else if (formatted) {
+          val = formatted;
+        }
+      } else if (formatted && formatted.endsWith('%')) {
+        val = formatted;
+      }
+
+      if (val !== '' && val !== null && val !== undefined) {
+        hasValue = true;
+      }
+      obj[header] = val;
+    }
+
+    if (hasValue) rows.push(obj);
+  }
+
+  return rows;
 }
 
 export function downloadSampleExcelTemplate(dataset: WorkforceDataset) {
@@ -91,7 +255,7 @@ export function downloadSampleExcelTemplate(dataset: WorkforceDataset) {
     {
       Muc: '6. Nha thau & Tuyen dung CP',
       Chi_Tiet:
-        'Sheet 6_Contractor_Daily (Nhan Duc Phat FPP1, Thien An FPP1, Thien An FPP2 theo Ngay/Dem & OT) va Sheet 7_CP_Recruitment (Further 1, Further 2).',
+        'Sheet 6_Contractor_Daily (Nhan Duc Phat FPP1, Thien An FPP1, Thien An FPP2 theo Ngay/Dem & OT) va Sheet 7_CP_Recruitment (Further 1, Further 2). Ho tro dinh dang Date cua Google Sheets.',
     },
   ];
   const wsGuide = XLSX.utils.json_to_sheet(guideRows);
@@ -276,7 +440,7 @@ export function detectSheetTableKind(rows: Record<string, unknown>[]): SheetTabl
   ) {
     return 'contractor_daily';
   }
-  if (keys.some((k) => k.includes('recruited_by_cp') || k.includes('resign_not_coming'))) {
+  if (keys.some((k) => k.includes('recruited_by_cp') || k.includes('resign_not_coming') || k.includes('recruited by cp'))) {
     return 'cp_recruitment';
   }
   return null;
@@ -373,9 +537,10 @@ export function parseWorkbookBuffer(
   isCsv = false
 ): ParseResult {
   const wb = isCsv
-    ? XLSX.read(new TextDecoder('utf-8').decode(buffer), { type: 'string' })
-    : XLSX.read(buffer, { type: 'array' });
+    ? XLSX.read(new TextDecoder('utf-8').decode(buffer), { type: 'string', raw: true })
+    : XLSX.read(buffer, { type: 'array', cellNF: true });
 
+  const date1904 = Boolean(wb.Workbook?.WBProps?.date1904);
   const importedSheets: string[] = [];
   const warnings: string[] = [];
 
@@ -396,7 +561,7 @@ export function parseWorkbookBuffer(
 
   // If single CSV/sheet uploaded, auto-detect sheet type by header columns
   if (wb.SheetNames.length === 1) {
-    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]]);
+    const rows = sheetToRowsWithExactDates(wb.Sheets[wb.SheetNames[0]], date1904);
     if (rows.length === 0) {
       throw new Error('File không có dữ liệu dòng nào.');
     }
@@ -430,7 +595,7 @@ export function parseWorkbookBuffer(
   } else {
     const s1 = findSheet(['1_floorplan', 'floorplan']);
     if (s1) {
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[s1]);
+      const rows = sheetToRowsWithExactDates(wb.Sheets[s1], date1904);
       if (rows.length > 0) {
         floorplanZones = mapFloorplanRows(rows);
         importedSheets.push(s1);
@@ -439,7 +604,7 @@ export function parseWorkbookBuffer(
 
     const s2 = findSheet(['2_area', 'area_std', 'std_turnover']);
     if (s2) {
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[s2]);
+      const rows = sheetToRowsWithExactDates(wb.Sheets[s2], date1904);
       if (rows.length > 0) {
         areaStandards = mapAreaStdRows(rows);
         importedSheets.push(s2);
@@ -448,7 +613,7 @@ export function parseWorkbookBuffer(
 
     const s3 = findSheet(['3_monthly', 'monthly']);
     if (s3) {
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[s3]);
+      const rows = sheetToRowsWithExactDates(wb.Sheets[s3], date1904);
       if (rows.length > 0) {
         monthlyMetrics = mapMonthlyRows(rows);
         importedSheets.push(s3);
@@ -457,7 +622,7 @@ export function parseWorkbookBuffer(
 
     const s4 = findSheet(['4_exit', 'exit_reason', 'ly_do']);
     if (s4) {
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[s4]);
+      const rows = sheetToRowsWithExactDates(wb.Sheets[s4], date1904);
       if (rows.length > 0) {
         exitReasons = mapExitRows(rows);
         importedSheets.push(s4);
@@ -466,7 +631,7 @@ export function parseWorkbookBuffer(
 
     const s5 = findSheet(['5_volume', 'volume']);
     if (s5) {
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[s5]);
+      const rows = sheetToRowsWithExactDates(wb.Sheets[s5], date1904);
       if (rows.length > 0) {
         volumeSummary = mapVolumeRows(rows);
         importedSheets.push(s5);
@@ -475,7 +640,7 @@ export function parseWorkbookBuffer(
 
     const s6 = findSheet(['6_contractor', 'contractor', 'nha_thau']);
     if (s6) {
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[s6]);
+      const rows = sheetToRowsWithExactDates(wb.Sheets[s6], date1904);
       if (rows.length > 0) {
         contractorDaily = mapContractorDailyRows(rows);
         importedSheets.push(s6);
@@ -484,7 +649,7 @@ export function parseWorkbookBuffer(
 
     const s7 = findSheet(['7_cp', 'cp_recruit', 'further']);
     if (s7) {
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[s7]);
+      const rows = sheetToRowsWithExactDates(wb.Sheets[s7], date1904);
       if (rows.length > 0) {
         cpRecruitment = mapCpRecruitmentRows(rows);
         importedSheets.push(s7);
@@ -601,7 +766,7 @@ function mapContractorDailyRows(rows: Record<string, unknown>[]): ContractorDail
       return d !== '' && d.toLowerCase() !== 'total' && !d.toLowerCase().includes('tổng');
     })
     .map((r) => ({
-      date: String(r.Ngay ?? r.NGÀY ?? r.Date ?? r.date ?? ''),
+      date: normalizeDateValue(r.Ngay ?? r.NGÀY ?? r.Date ?? r.date ?? ''),
       ndpFpp1DayPeople: num(r.NDP_FPP1_Ngay_Nguoi ?? r['NĐP - Ngày Số người']),
       ndpFpp1DayOt: num(r.NDP_FPP1_Ngay_OT ?? r['NĐP - Ngày OT (giờ)']),
       ndpFpp1NightPeople: num(r.NDP_FPP1_Dem_Nguoi ?? r['NĐP - Đêm Số người']),
@@ -620,12 +785,12 @@ function mapContractorDailyRows(rows: Record<string, unknown>[]): ContractorDail
 function mapCpRecruitmentRows(rows: Record<string, unknown>[]): CpRecruitmentRow[] {
   return rows
     .filter((r) => {
-      const d = String(r.Date ?? r.date ?? '').trim();
-      return d.toLowerCase() !== 'total';
+      const d = String(r.Date ?? r.date ?? r.Ngay ?? r.NGÀY ?? '').trim();
+      return d !== '' && d.toLowerCase() !== 'total' && !d.toLowerCase().includes('tổng');
     })
     .map((r) => ({
       plant: normalizePlant(r.Plant ?? r.plant ?? r.Further_Label),
-      date: String(r.Date ?? r.date ?? ''),
+      date: normalizeDateValue(r.Date ?? r.date ?? r.Ngay ?? r.NGÀY ?? ''),
       recruitedByCp: num(r.Recruited_By_CP ?? r['Recruited by CP'] ?? r.recruitedByCp),
       resignOrNotComing: num(
         r.Resign_Not_Coming ?? r['Resign/Not coming to work'] ?? r.resignOrNotComing

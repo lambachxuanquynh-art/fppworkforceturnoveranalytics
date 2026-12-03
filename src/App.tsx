@@ -20,6 +20,7 @@ import { DEFAULT_WORKFORCE_DATASET } from './data/defaultWorkforceData';
 import { AREA_OPTIONS, type AreaCode, type PlantId, type WorkforceDataset } from './types/workforce';
 import { buildDashboardViewModel } from './utils/aggregation';
 import { exportSectionsToPDF, exportToPPT } from './utils/exportReports';
+import { normalizeDateValue } from './utils/excelSync';
 import { syncGoogleSheetSmart } from './utils/gsheetClient';
 import { FloorplanManpowerView } from './components/FloorplanManpowerView';
 import { HeadcountStdTable } from './components/HeadcountStdTable';
@@ -39,7 +40,21 @@ export default function App() {
   const [dataset, setDataset] = useState<WorkforceDataset>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved) as WorkforceDataset;
+      if (saved) {
+        const parsed = JSON.parse(saved) as WorkforceDataset;
+        return {
+          ...DEFAULT_WORKFORCE_DATASET,
+          ...parsed,
+          contractorDaily:
+            parsed.contractorDaily && parsed.contractorDaily.length > 0
+              ? parsed.contractorDaily.map((r) => ({ ...r, date: normalizeDateValue(r.date) }))
+              : DEFAULT_WORKFORCE_DATASET.contractorDaily,
+          cpRecruitment:
+            parsed.cpRecruitment && parsed.cpRecruitment.length > 0
+              ? parsed.cpRecruitment.map((r) => ({ ...r, date: normalizeDateValue(r.date) }))
+              : DEFAULT_WORKFORCE_DATASET.cpRecruitment,
+        };
+      }
     } catch {
       // ignore storage read error
     }

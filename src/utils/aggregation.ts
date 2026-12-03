@@ -75,11 +75,38 @@ export interface ContractorSummary {
   latestDate: string;
   latestTotalPeople: number;
   latestTotalOt: number;
+  latestNdpFpp1People: number;
+  latestNdpFpp1Ot: number;
+  latestTaFpp1People: number;
+  latestTaFpp1Ot: number;
+  latestTaFpp2People: number;
+  latestTaFpp2Ot: number;
   avgDailyPeople: number;
+  avgDailyOt: number;
+  totalPeopleShifts: number;
   totalOtHours: number;
+  ndpFpp1TotalPeopleShifts: number;
+  taFpp1TotalPeopleShifts: number;
+  taFpp2TotalPeopleShifts: number;
   ndpFpp1TotalOt: number;
   taFpp1TotalOt: number;
   taFpp2TotalOt: number;
+  columnTotals: {
+    ndpFpp1DayPeople: number;
+    ndpFpp1DayOt: number;
+    ndpFpp1NightPeople: number;
+    ndpFpp1NightOt: number;
+    taFpp1DayPeople: number;
+    taFpp1DayOt: number;
+    taFpp1NightPeople: number;
+    taFpp1NightOt: number;
+    taFpp2DayPeople: number;
+    taFpp2DayOt: number;
+    taFpp2NightPeople: number;
+    taFpp2NightOt: number;
+  };
+  peakOtDay: { date: string; totalOt: number } | null;
+  peakPeopleDay: { date: string; totalPeople: number } | null;
   cpRecruitedFpp1: number;
   cpResignFpp1: number;
   cpRecruitedFpp2: number;
@@ -436,24 +463,56 @@ export function buildDashboardViewModel(
   });
 
   const latestContractorDay = contractorDays[contractorDays.length - 1];
+  const totalPeopleShifts = contractorDays.reduce((s, d) => s + d.filteredTotalPeople, 0);
   const avgDailyPeople =
     contractorDays.length > 0
-      ? Math.round(
-          contractorDays.reduce((s, d) => s + d.filteredTotalPeople, 0) / contractorDays.length
-        )
+      ? Number((totalPeopleShifts / contractorDays.length).toFixed(1))
       : 0;
   const totalOtHours = Number(
     contractorDays.reduce((s, d) => s + d.filteredTotalOt, 0).toFixed(1)
   );
-  const ndpFpp1TotalOt = Number(
-    contractorDays.reduce((s, d) => s + d.ndpFpp1Ot, 0).toFixed(1)
-  );
-  const taFpp1TotalOt = Number(
-    contractorDays.reduce((s, d) => s + d.taFpp1Ot, 0).toFixed(1)
-  );
-  const taFpp2TotalOt = Number(
-    contractorDays.reduce((s, d) => s + d.taFpp2Ot, 0).toFixed(1)
-  );
+  const avgDailyOt =
+    contractorDays.length > 0
+      ? Number((totalOtHours / contractorDays.length).toFixed(1))
+      : 0;
+
+  const round1 = (n: number) => Number(n.toFixed(1));
+  const columnTotals = {
+    ndpFpp1DayPeople: contractorDays.reduce((s, d) => s + d.ndpFpp1DayPeople, 0),
+    ndpFpp1DayOt: round1(contractorDays.reduce((s, d) => s + d.ndpFpp1DayOt, 0)),
+    ndpFpp1NightPeople: contractorDays.reduce((s, d) => s + d.ndpFpp1NightPeople, 0),
+    ndpFpp1NightOt: round1(contractorDays.reduce((s, d) => s + d.ndpFpp1NightOt, 0)),
+    taFpp1DayPeople: contractorDays.reduce((s, d) => s + d.taFpp1DayPeople, 0),
+    taFpp1DayOt: round1(contractorDays.reduce((s, d) => s + d.taFpp1DayOt, 0)),
+    taFpp1NightPeople: contractorDays.reduce((s, d) => s + d.taFpp1NightPeople, 0),
+    taFpp1NightOt: round1(contractorDays.reduce((s, d) => s + d.taFpp1NightOt, 0)),
+    taFpp2DayPeople: contractorDays.reduce((s, d) => s + d.taFpp2DayPeople, 0),
+    taFpp2DayOt: round1(contractorDays.reduce((s, d) => s + d.taFpp2DayOt, 0)),
+    taFpp2NightPeople: contractorDays.reduce((s, d) => s + d.taFpp2NightPeople, 0),
+    taFpp2NightOt: round1(contractorDays.reduce((s, d) => s + d.taFpp2NightOt, 0)),
+  };
+
+  const ndpFpp1TotalPeopleShifts = contractorDays.reduce((s, d) => s + d.ndpFpp1People, 0);
+  const taFpp1TotalPeopleShifts = contractorDays.reduce((s, d) => s + d.taFpp1People, 0);
+  const taFpp2TotalPeopleShifts = contractorDays.reduce((s, d) => s + d.taFpp2People, 0);
+  const ndpFpp1TotalOt = round1(contractorDays.reduce((s, d) => s + d.ndpFpp1Ot, 0));
+  const taFpp1TotalOt = round1(contractorDays.reduce((s, d) => s + d.taFpp1Ot, 0));
+  const taFpp2TotalOt = round1(contractorDays.reduce((s, d) => s + d.taFpp2Ot, 0));
+
+  const peakOtDay =
+    contractorDays.length > 0
+      ? contractorDays.reduce(
+          (best, cur) => (cur.filteredTotalOt > best.filteredTotalOt ? cur : best),
+          contractorDays[0]
+        )
+      : null;
+  const peakPeopleDay =
+    contractorDays.length > 0
+      ? contractorDays.reduce(
+          (best, cur) => (cur.filteredTotalPeople > best.filteredTotalPeople ? cur : best),
+          contractorDays[0]
+        )
+      : null;
 
   const cpRows = rawCpRows.filter(matchPlant);
   const cpRecruitedFpp1 = rawCpRows
@@ -482,11 +541,27 @@ export function buildDashboardViewModel(
       latestDate: latestContractorDay?.date ?? '',
       latestTotalPeople: latestContractorDay?.filteredTotalPeople ?? 0,
       latestTotalOt: latestContractorDay?.filteredTotalOt ?? 0,
+      latestNdpFpp1People: latestContractorDay?.ndpFpp1People ?? 0,
+      latestNdpFpp1Ot: latestContractorDay?.ndpFpp1Ot ?? 0,
+      latestTaFpp1People: latestContractorDay?.taFpp1People ?? 0,
+      latestTaFpp1Ot: latestContractorDay?.taFpp1Ot ?? 0,
+      latestTaFpp2People: latestContractorDay?.taFpp2People ?? 0,
+      latestTaFpp2Ot: latestContractorDay?.taFpp2Ot ?? 0,
       avgDailyPeople,
+      avgDailyOt,
+      totalPeopleShifts,
       totalOtHours,
+      ndpFpp1TotalPeopleShifts,
+      taFpp1TotalPeopleShifts,
+      taFpp2TotalPeopleShifts,
       ndpFpp1TotalOt,
       taFpp1TotalOt,
       taFpp2TotalOt,
+      columnTotals,
+      peakOtDay: peakOtDay ? { date: peakOtDay.date, totalOt: peakOtDay.filteredTotalOt } : null,
+      peakPeopleDay: peakPeopleDay
+        ? { date: peakPeopleDay.date, totalPeople: peakPeopleDay.filteredTotalPeople }
+        : null,
       cpRecruitedFpp1,
       cpResignFpp1,
       cpRecruitedFpp2,

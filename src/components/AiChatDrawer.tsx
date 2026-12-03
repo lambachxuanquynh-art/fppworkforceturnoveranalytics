@@ -17,10 +17,10 @@ interface AiChatDrawerProps {
 }
 
 const QUICK_PROMPTS = [
-  'Tóm tắt nhân sự & turnover hiện tại',
+  'Tóm tắt nhân sự, turnover & nhà thầu hiện tại',
+  'Chi tiết số lượng & giờ OT nhà thầu theo ngày',
   'Khu vực nào vượt KPI 5% & thiếu định biên?',
-  'So sánh số liệu FPP1 và FPP2',
-  'Phân tích lý do nghỉ việc & giải pháp',
+  'So sánh số liệu FPP1 và FPP2 (gồm nhà thầu & CP)',
 ];
 
 function renderInlineBold(text: string) {
@@ -38,34 +38,96 @@ function renderInlineBold(text: string) {
 
 function renderFormattedReply(text: string) {
   const lines = text.split('\n');
-  return lines.map((line, i) => {
-    const trimmed = line.trim();
-    if (!trimmed) return <div key={i} className="h-1.5" />;
+  const elements: React.ReactNode[] = [];
+  let i = 0;
 
-    if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
-      return (
+  while (i < lines.length) {
+    const trimmed = lines[i].trim();
+
+    // Detect Markdown table block
+    if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
+      const tableLines: string[] = [];
+      while (i < lines.length && lines[i].trim().startsWith('|') && lines[i].trim().endsWith('|')) {
+        tableLines.push(lines[i].trim());
+        i++;
+      }
+      const parsedRows = tableLines
+        .filter((l) => !/^\|[\s:-]+\|$/.test(l.replace(/\|/g, '|').replace(/[^|\s:-]/g, '') ? l : '') && !/^\|(?:\s*:?-+:?\s*\|)+$/.test(l))
+        .map((l) =>
+          l
+            .slice(1, -1)
+            .split('|')
+            .map((cell) => cell.trim())
+        );
+
+      if (parsedRows.length > 0) {
+        const header = parsedRows[0];
+        const body = parsedRows.slice(1);
+        elements.push(
+          <div key={`tbl-${i}`} className="overflow-x-auto my-1.5 border border-slate-200 rounded-md">
+            <table className="w-full text-[11px] border-collapse">
+              <thead className="bg-slate-900 text-white">
+                <tr>
+                  {header.map((h, hIdx) => (
+                    <th key={hIdx} className="px-2 py-1 text-left font-semibold whitespace-nowrap">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200">
+                {body.map((row, rIdx) => (
+                  <tr key={rIdx} className={rIdx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}>
+                    {row.map((cell, cIdx) => (
+                      <td key={cIdx} className="px-2 py-1 text-slate-800 whitespace-nowrap">
+                        {renderInlineBold(cell)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+      }
+      continue;
+    }
+
+    if (!trimmed) {
+      elements.push(<div key={i} className="h-1.5" />);
+    } else if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+      elements.push(
         <div key={i} className="flex gap-2 pl-1 text-[13px] leading-relaxed">
           <span className="text-teal-700 font-bold">&bull;</span>
           <div className="flex-1">{renderInlineBold(trimmed.slice(2))}</div>
         </div>
       );
-    }
-
-    if (trimmed.startsWith('### ') || trimmed.startsWith('## ')) {
+    } else if (/^\d+\.\s+/.test(trimmed)) {
+      const m = trimmed.match(/^(\d+\.)\s+(.*)$/);
+      elements.push(
+        <div key={i} className="flex gap-2 pl-1 text-[13px] leading-relaxed">
+          <span className="text-teal-800 font-semibold font-mono text-xs pt-0.5">{m?.[1]}</span>
+          <div className="flex-1">{renderInlineBold(m?.[2] ?? trimmed)}</div>
+        </div>
+      );
+    } else if (trimmed.startsWith('### ') || trimmed.startsWith('## ')) {
       const headingText = trimmed.replace(/^#{2,3}\s+/, '');
-      return (
+      elements.push(
         <div key={i} className="font-display font-bold text-[13px] text-slate-900 pt-1">
           {renderInlineBold(headingText)}
         </div>
       );
+    } else {
+      elements.push(
+        <p key={i} className="text-[13px] leading-relaxed">
+          {renderInlineBold(trimmed)}
+        </p>
+      );
     }
+    i++;
+  }
 
-    return (
-      <p key={i} className="text-[13px] leading-relaxed">
-        {renderInlineBold(trimmed)}
-      </p>
-    );
-  });
+  return elements;
 }
 
 export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
@@ -79,7 +141,7 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
     {
       role: 'assistant',
       content:
-        'Xin chào! Tôi là **Trợ lý AI Dữ liệu FPP**. Hãy hỏi về nhân sự khu vực, định biên STD 2027, tỷ lệ nghỉ việc FPP1/FPP2, nhà thầu hoặc tuyển dụng CP — tôi trả lời tức thì theo đúng số liệu hiện tại.',
+        'Xin chào! Tôi là **Trợ lý AI Dữ liệu FPP**. Hãy hỏi về nhân sự khu vực, định biên STD 2027, tỷ lệ nghỉ việc FPP1/FPP2, số lượng & OT từng nhà thầu theo ngày hoặc tuyển dụng CP — tôi trả lời chính xác 100% theo dữ liệu đang hiển thị.',
     },
   ]);
   const [input, setInput] = useState('');
@@ -90,31 +152,151 @@ export const AiChatDrawer: React.FC<AiChatDrawerProps> = ({
   const fullContextSnapshot = useMemo(() => {
     const fpp1 = buildDashboardViewModel(dataset, 'FPP1', 'ALL');
     const fpp2 = buildDashboardViewModel(dataset, 'FPP2', 'ALL');
+    const allVm = buildDashboardViewModel(dataset, 'ALL', 'ALL');
+
     return {
+      sourceLabel: dataset.sourceLabel,
+      lastUpdated: dataset.lastUpdated,
       currentFilter: {
         plant: vm.plantFilter,
         area: vm.areaFilter,
         totals: vm.totals,
+        floorplanZones: vm.zones.map((z) => ({
+          zoneName: z.zoneName,
+          areaCode: z.areaCode,
+          groupCategory: z.groupCategory,
+          staff2024: z.staff2024,
+          worker2024: z.worker2024,
+          total2024: z.staff2024 + z.worker2024,
+          staff2025: z.staff2025,
+          worker2025: z.worker2025,
+          total2025: z.staff2025 + z.worker2025,
+          staffJun2026: z.staffJun2026,
+          workerJun2026: z.workerJun2026,
+          totalJun2026: z.staffJun2026 + z.workerJun2026,
+          staffNov2026: z.staffNov2026,
+          workerNov2026: z.workerNov2026,
+          totalNov2026: z.totalNov2026,
+        })),
         areaStandards: vm.areaStandards,
         monthlySeries: vm.monthlySeries,
         exitReasons: vm.exitReasons,
-        contractorSummary: {
-          latestDate: vm.contractor.latestDate,
-          latestTotalPeople: vm.contractor.latestTotalPeople,
-          latestTotalOt: vm.contractor.latestTotalOt,
-          avgDailyPeople: vm.contractor.avgDailyPeople,
-          totalOtHours: vm.contractor.totalOtHours,
-          ndpFpp1TotalOt: vm.contractor.ndpFpp1TotalOt,
-          taFpp1TotalOt: vm.contractor.taFpp1TotalOt,
-          taFpp2TotalOt: vm.contractor.taFpp2TotalOt,
-          cpRecruitedFpp1: vm.contractor.cpRecruitedFpp1,
-          cpResignFpp1: vm.contractor.cpResignFpp1,
-          cpRecruitedFpp2: vm.contractor.cpRecruitedFpp2,
-          cpResignFpp2: vm.contractor.cpResignFpp2,
+        contractor: {
+          summary: {
+            dayCount: vm.contractor.days.length,
+            latestDate: vm.contractor.latestDate,
+            latestTotalPeople: vm.contractor.latestTotalPeople,
+            latestTotalOt: vm.contractor.latestTotalOt,
+            latestNdpFpp1People: vm.contractor.latestNdpFpp1People,
+            latestNdpFpp1Ot: vm.contractor.latestNdpFpp1Ot,
+            latestTaFpp1People: vm.contractor.latestTaFpp1People,
+            latestTaFpp1Ot: vm.contractor.latestTaFpp1Ot,
+            latestTaFpp2People: vm.contractor.latestTaFpp2People,
+            latestTaFpp2Ot: vm.contractor.latestTaFpp2Ot,
+            avgDailyPeople: vm.contractor.avgDailyPeople,
+            avgDailyOt: vm.contractor.avgDailyOt,
+            totalPeopleShifts: vm.contractor.totalPeopleShifts,
+            totalOtHours: vm.contractor.totalOtHours,
+            ndpFpp1TotalPeopleShifts: vm.contractor.ndpFpp1TotalPeopleShifts,
+            taFpp1TotalPeopleShifts: vm.contractor.taFpp1TotalPeopleShifts,
+            taFpp2TotalPeopleShifts: vm.contractor.taFpp2TotalPeopleShifts,
+            ndpFpp1TotalOt: vm.contractor.ndpFpp1TotalOt,
+            taFpp1TotalOt: vm.contractor.taFpp1TotalOt,
+            taFpp2TotalOt: vm.contractor.taFpp2TotalOt,
+            columnTotals: vm.contractor.columnTotals,
+            peakOtDay: vm.contractor.peakOtDay,
+            peakPeopleDay: vm.contractor.peakPeopleDay,
+            cpRecruitedFpp1: vm.contractor.cpRecruitedFpp1,
+            cpResignFpp1: vm.contractor.cpResignFpp1,
+            cpRecruitedFpp2: vm.contractor.cpRecruitedFpp2,
+            cpResignFpp2: vm.contractor.cpResignFpp2,
+            cpRecruitedTotal: vm.contractor.cpRecruitedTotal,
+            cpResignTotal: vm.contractor.cpResignTotal,
+          },
+          dailyRows: vm.contractor.days.map((d) => ({
+            date: d.date,
+            ndpFpp1: {
+              dayPeople: d.ndpFpp1DayPeople,
+              dayOt: d.ndpFpp1DayOt,
+              nightPeople: d.ndpFpp1NightPeople,
+              nightOt: d.ndpFpp1NightOt,
+              totalPeople: d.ndpFpp1People,
+              totalOt: d.ndpFpp1Ot,
+            },
+            thienAnFpp1: {
+              dayPeople: d.taFpp1DayPeople,
+              dayOt: d.taFpp1DayOt,
+              nightPeople: d.taFpp1NightPeople,
+              nightOt: d.taFpp1NightOt,
+              totalPeople: d.taFpp1People,
+              totalOt: d.taFpp1Ot,
+            },
+            thienAnFpp2: {
+              dayPeople: d.taFpp2DayPeople,
+              dayOt: d.taFpp2DayOt,
+              nightPeople: d.taFpp2NightPeople,
+              nightOt: d.taFpp2NightOt,
+              totalPeople: d.taFpp2People,
+              totalOt: d.taFpp2Ot,
+            },
+            filteredTotalPeople: d.filteredTotalPeople,
+            filteredTotalOt: d.filteredTotalOt,
+          })),
+          cpRecruitmentRows: vm.contractor.cpRows.map((r) => ({
+            plant: r.plant,
+            furtherLabel: r.plant === 'FPP1' ? 'Further 1' : 'Further 2',
+            date: r.date,
+            recruitedByCp: r.recruitedByCp,
+            resignOrNotComing: r.resignOrNotComing,
+          })),
         },
       },
-      fpp1Totals: fpp1.totals,
-      fpp2Totals: fpp2.totals,
+      plantComparison: {
+        ALL: {
+          totals: allVm.totals,
+          contractorLatest: {
+            date: allVm.contractor.latestDate,
+            totalPeople: allVm.contractor.latestTotalPeople,
+            totalOt: allVm.contractor.latestTotalOt,
+            avgDailyPeople: allVm.contractor.avgDailyPeople,
+            totalOtHours: allVm.contractor.totalOtHours,
+          },
+        },
+        FPP1: {
+          totals: fpp1.totals,
+          areaStandards: fpp1.areaStandards,
+          exitReasons: fpp1.exitReasons,
+          contractorLatest: {
+            date: fpp1.contractor.latestDate,
+            ndpPeople: fpp1.contractor.latestNdpFpp1People,
+            ndpOt: fpp1.contractor.latestNdpFpp1Ot,
+            thienAnPeople: fpp1.contractor.latestTaFpp1People,
+            thienAnOt: fpp1.contractor.latestTaFpp1Ot,
+            totalPeople: fpp1.contractor.latestTotalPeople,
+            totalOt: fpp1.contractor.latestTotalOt,
+            avgDailyPeople: fpp1.contractor.avgDailyPeople,
+            totalOtHours: fpp1.contractor.totalOtHours,
+            cpRecruited: fpp1.contractor.cpRecruitedFpp1,
+            cpResign: fpp1.contractor.cpResignFpp1,
+          },
+        },
+        FPP2: {
+          totals: fpp2.totals,
+          areaStandards: fpp2.areaStandards,
+          exitReasons: fpp2.exitReasons,
+          contractorLatest: {
+            date: fpp2.contractor.latestDate,
+            thienAnPeople: fpp2.contractor.latestTaFpp2People,
+            thienAnOt: fpp2.contractor.latestTaFpp2Ot,
+            totalPeople: fpp2.contractor.latestTotalPeople,
+            totalOt: fpp2.contractor.latestTotalOt,
+            avgDailyPeople: fpp2.contractor.avgDailyPeople,
+            totalOtHours: fpp2.contractor.totalOtHours,
+            cpRecruited: fpp2.contractor.cpRecruitedFpp2,
+            cpResign: fpp2.contractor.cpResignFpp2,
+          },
+        },
+      },
     };
   }, [dataset, vm]);
 

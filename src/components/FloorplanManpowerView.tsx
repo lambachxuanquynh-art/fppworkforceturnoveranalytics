@@ -103,6 +103,19 @@ function ZoneCard({
             <div className="text-right">{zone.worker2025}</div>
             <div className="text-right">{zone.workerJun2026}</div>
             <div className="text-right font-bold text-teal-800">{zone.workerNov2026}</div>
+            <div className="text-slate-500 font-sans border-t border-slate-300/70 pt-0.5">Tổng</div>
+            <div className="text-right border-t border-slate-300/70 pt-0.5 font-semibold text-slate-700">
+              {zone.staff2024 + zone.worker2024}
+            </div>
+            <div className="text-right border-t border-slate-300/70 pt-0.5 font-semibold text-slate-700">
+              {zone.staff2025 + zone.worker2025}
+            </div>
+            <div className="text-right border-t border-slate-300/70 pt-0.5 font-semibold text-slate-700">
+              {zone.staffJun2026 + zone.workerJun2026}
+            </div>
+            <div className="text-right border-t border-slate-300/70 pt-0.5 font-bold text-slate-900">
+              {zone.totalNov2026}
+            </div>
           </>
         )}
       </div>

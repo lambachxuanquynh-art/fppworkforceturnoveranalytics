@@ -65,8 +65,13 @@ export const ContractorManagementSection: React.FC<ContractorManagementSectionPr
             <div className="mt-2 font-mono tabular-nums text-2xl font-bold text-slate-900">
               {contractor.latestTotalPeople.toLocaleString()}
             </div>
-            <div className="mt-1 text-[11px] text-slate-500">
-              Trung bình kỳ: <strong className="text-slate-700">{contractor.avgDailyPeople}</strong> người/ngày
+            <div className="mt-1 text-[11px] text-slate-600">
+              {showFpp1 ? `NĐP FPP1: ${contractor.latestNdpFpp1People} · Thiên Ân FPP1: ${contractor.latestTaFpp1People}` : ''}
+              {showFpp1 && showFpp2 ? ' · ' : ''}
+              {showFpp2 ? `Thiên Ân FPP2: ${contractor.latestTaFpp2People}` : ''}
+            </div>
+            <div className="mt-0.5 text-[11px] text-slate-500">
+              TB kỳ: <strong className="text-slate-700 font-mono">{contractor.avgDailyPeople}</strong> người/ngày
             </div>
           </div>
 
@@ -78,8 +83,13 @@ export const ContractorManagementSection: React.FC<ContractorManagementSectionPr
             <div className="mt-2 font-mono tabular-nums text-2xl font-bold text-amber-900">
               {contractor.latestTotalOt.toLocaleString()} giờ
             </div>
-            <div className="mt-1 text-[11px] text-amber-800">
-              Lũy kế kỳ: <strong className="font-mono">{contractor.totalOtHours.toLocaleString()}</strong> giờ OT
+            <div className="mt-1 text-[11px] text-amber-900/80">
+              {showFpp1 ? `NĐP FPP1: ${contractor.latestNdpFpp1Ot}h · T.Ân FPP1: ${contractor.latestTaFpp1Ot}h` : ''}
+              {showFpp1 && showFpp2 ? ' · ' : ''}
+              {showFpp2 ? `T.Ân FPP2: ${contractor.latestTaFpp2Ot}h` : ''}
+            </div>
+            <div className="mt-0.5 text-[11px] text-amber-800">
+              Lũy kế ({contractor.days.length} ngày): <strong className="font-mono">{contractor.totalOtHours.toLocaleString()}</strong> giờ OT
             </div>
           </div>
 
@@ -329,6 +339,70 @@ export const ContractorManagementSection: React.FC<ContractorManagementSectionPr
                 </tr>
               ))}
             </tbody>
+            <tfoot className="font-mono tabular-nums border-t-2 border-slate-900">
+              <tr className="bg-slate-900 text-white font-bold">
+                <td className="py-2 px-3 text-center font-sans border-r border-slate-700 whitespace-nowrap">
+                  Tổng ({contractor.days.length} ngày)
+                </td>
+                {showFpp1 && (
+                  <>
+                    <td className="py-2 px-2 text-right border-r border-slate-800">{contractor.columnTotals.ndpFpp1DayPeople.toLocaleString()}</td>
+                    <td className="py-2 px-2 text-right border-r border-slate-800 text-sky-200">{contractor.columnTotals.ndpFpp1DayOt.toLocaleString()}</td>
+                    <td className="py-2 px-2 text-right border-r border-slate-800">{contractor.columnTotals.ndpFpp1NightPeople.toLocaleString()}</td>
+                    <td className="py-2 px-2 text-right border-r border-slate-700 text-sky-200">{contractor.columnTotals.ndpFpp1NightOt.toLocaleString()}</td>
+                    <td className="py-2 px-2 text-right border-r border-slate-800">{contractor.columnTotals.taFpp1DayPeople.toLocaleString()}</td>
+                    <td className="py-2 px-2 text-right border-r border-slate-800 text-emerald-200">{contractor.columnTotals.taFpp1DayOt.toLocaleString()}</td>
+                    <td className="py-2 px-2 text-right border-r border-slate-800">{contractor.columnTotals.taFpp1NightPeople.toLocaleString()}</td>
+                    <td className="py-2 px-2 text-right border-r border-slate-700 text-emerald-200">{contractor.columnTotals.taFpp1NightOt.toLocaleString()}</td>
+                  </>
+                )}
+                {showFpp2 && (
+                  <>
+                    <td className="py-2 px-2 text-right border-r border-slate-800">{contractor.columnTotals.taFpp2DayPeople.toLocaleString()}</td>
+                    <td className="py-2 px-2 text-right border-r border-slate-800 text-indigo-200">{contractor.columnTotals.taFpp2DayOt.toLocaleString()}</td>
+                    <td className="py-2 px-2 text-right border-r border-slate-800">{contractor.columnTotals.taFpp2NightPeople.toLocaleString()}</td>
+                    <td className="py-2 px-2 text-right border-r border-slate-700 text-indigo-200">{contractor.columnTotals.taFpp2NightOt.toLocaleString()}</td>
+                  </>
+                )}
+                <td className="py-2 px-3 text-right bg-amber-300 text-slate-900 border-r border-amber-400">
+                  {contractor.totalPeopleShifts.toLocaleString()}
+                </td>
+                <td className="py-2 px-3 text-right bg-amber-300 text-slate-900">
+                  {contractor.totalOtHours.toLocaleString()}
+                </td>
+              </tr>
+              <tr className="bg-slate-100 text-slate-800 font-semibold text-[11px]">
+                <td className="py-1.5 px-3 text-center font-sans border-r border-slate-300 whitespace-nowrap">
+                  TB / ngày
+                </td>
+                {showFpp1 && (
+                  <>
+                    <td className="py-1.5 px-2 text-right border-r border-slate-200">{contractor.days.length ? (contractor.columnTotals.ndpFpp1DayPeople / contractor.days.length).toFixed(1) : '0'}</td>
+                    <td className="py-1.5 px-2 text-right border-r border-slate-200">{contractor.days.length ? (contractor.columnTotals.ndpFpp1DayOt / contractor.days.length).toFixed(1) : '0'}</td>
+                    <td className="py-1.5 px-2 text-right border-r border-slate-200">{contractor.days.length ? (contractor.columnTotals.ndpFpp1NightPeople / contractor.days.length).toFixed(1) : '0'}</td>
+                    <td className="py-1.5 px-2 text-right border-r border-slate-300">{contractor.days.length ? (contractor.columnTotals.ndpFpp1NightOt / contractor.days.length).toFixed(1) : '0'}</td>
+                    <td className="py-1.5 px-2 text-right border-r border-slate-200">{contractor.days.length ? (contractor.columnTotals.taFpp1DayPeople / contractor.days.length).toFixed(1) : '0'}</td>
+                    <td className="py-1.5 px-2 text-right border-r border-slate-200">{contractor.days.length ? (contractor.columnTotals.taFpp1DayOt / contractor.days.length).toFixed(1) : '0'}</td>
+                    <td className="py-1.5 px-2 text-right border-r border-slate-200">{contractor.days.length ? (contractor.columnTotals.taFpp1NightPeople / contractor.days.length).toFixed(1) : '0'}</td>
+                    <td className="py-1.5 px-2 text-right border-r border-slate-300">{contractor.days.length ? (contractor.columnTotals.taFpp1NightOt / contractor.days.length).toFixed(1) : '0'}</td>
+                  </>
+                )}
+                {showFpp2 && (
+                  <>
+                    <td className="py-1.5 px-2 text-right border-r border-slate-200">{contractor.days.length ? (contractor.columnTotals.taFpp2DayPeople / contractor.days.length).toFixed(1) : '0'}</td>
+                    <td className="py-1.5 px-2 text-right border-r border-slate-200">{contractor.days.length ? (contractor.columnTotals.taFpp2DayOt / contractor.days.length).toFixed(1) : '0'}</td>
+                    <td className="py-1.5 px-2 text-right border-r border-slate-200">{contractor.days.length ? (contractor.columnTotals.taFpp2NightPeople / contractor.days.length).toFixed(1) : '0'}</td>
+                    <td className="py-1.5 px-2 text-right border-r border-slate-300">{contractor.days.length ? (contractor.columnTotals.taFpp2NightOt / contractor.days.length).toFixed(1) : '0'}</td>
+                  </>
+                )}
+                <td className="py-1.5 px-3 text-right bg-amber-100 text-slate-900 border-r border-slate-300">
+                  {contractor.avgDailyPeople}
+                </td>
+                <td className="py-1.5 px-3 text-right bg-amber-100 text-amber-900">
+                  {contractor.avgDailyOt}
+                </td>
+              </tr>
+            </tfoot>
           </table>
         </div>
       </div>

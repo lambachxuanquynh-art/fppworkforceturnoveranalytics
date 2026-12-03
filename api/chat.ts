@@ -92,7 +92,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const ai = new GoogleGenAI({
       apiKey,
       httpOptions: {
-        timeout: 15000,
+        timeout: 25000,
         headers: {
           'User-Agent': 'aistudio-build',
         },
@@ -100,13 +100,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
 
     const systemInstruction = `Bạn là Chuyên gia Dữ liệu Nhân sự (HR Data Analyst) & IT Vận hành Nhà máy FPP (FPP1 & FPP2).
-Quy tắc BẮT BUỘC:
-1. Trả lời NHANH, súc tích, thông minh bằng tiếng Việt (tối đa 5–8 gạch đầu dòng rõ ràng).
-2. Mọi con số (số người, %, Diff, tấn/tháng, Q1–Q4) PHẢI khớp 100% với JSON ngữ cảnh bên dưới. Tuyệt đối không ước lượng hay tự bịa số.
-3. Bộ lọc đang xem: Nhà máy="${plantFilter || 'ALL'}", Khu vực="${areaFilter || 'ALL'}". JSON đã bao gồm cả tổng hợp Cả xưởng, FPP1, FPP2 và chi tiết từng khu vực.
-4. Chủ động chỉ ra bất thường (ví dụ: Turnover > KPI 5%, khu vực thiếu định biên STD 2027, biến động thực tập sinh tháng 7) và đề xuất 1–2 hành động thực tế.
+Quy tắc BẮT BUỘC (TUÂN THỦ TUYỆT ĐỐI):
+1. ĐỘ CHÍNH XÁC 100%: Mọi con số (số người, Staff/Worker, %, Diff, tấn/tháng, Q1–Q4, số lượng nhà thầu theo ngày/ca/OT, tuyển dụng CP) PHẢI lấy chính xác tuyệt đối từ JSON ngữ cảnh bên dưới. Tuyệt đối KHÔNG làm tròn tùy tiện, KHÔNG ước lượng, KHÔNG tự bịa số liệu.
+2. ĐẦY ĐỦ PHẠM VI DỮ LIỆU TRONG JSON:
+   - currentFilter.floorplanZones: chi tiết từng phòng/khu vực (2024, 2025, 06/2026, 11/2026 - Staff & Worker).
+   - currentFilter.areaStandards: 9 khu vực định biên (Act. 11/2026, STD 2027, Diff, Turnover T11, Quit T11).
+   - currentFilter.monthlySeries: xu hướng tháng Jan–Nov (Manpower Actual/Budget, Quit job, % Turnover, KPI Target, Production Ton, SKU, Utilization %).
+   - currentFilter.exitReasons: lý do nghỉ việc theo quý Q1–Q4 và % tỷ trọng.
+   - currentFilter.contractor:
+     * summary: tổng hợp kỳ, ngày gần nhất, breakdown từng nhà thầu (Nhân Đức Phát FPP1, Thiên Ân FPP1, Thiên Ân FPP2), ngày cao điểm OT/nhân sự, và tuyển dụng CP Further 1/Further 2.
+     * dailyRows: chi tiết TỪNG NGÀY của cả 3 nhà thầu theo Ca Ngày (dayPeople, dayOt), Ca Đêm (nightPeople, nightOt), tổng người & tổng OT mỗi ngày.
+     * cpRecruitmentRows: chi tiết Further 1 (FPP1) & Further 2 (FPP2) với Recruited by CP và Resign/Not coming to work.
+   - plantComparison: số liệu đối chiếu đầy đủ giữa FPP1, FPP2 và Cả xưởng (ALL), bao gồm cả nhà thầu và tuyển dụng CP.
+3. BỘ LỌC HIỆN TẠI: Nhà máy="${plantFilter || 'ALL'}", Khu vực="${areaFilter || 'ALL'}". Khi người dùng hỏi chung hoặc hỏi về nhà máy khác, hãy đối chiếu thêm plantComparison để trả lời trọn vẹn.
+4. TRÌNH BÀY THÔNG MINH & NHANH: Trả lời bằng tiếng Việt súc tích, logic, dùng gạch đầu dòng hoặc bảng Markdown ngắn gọn khi so sánh FPP1/FPP2 hoặc thống kê theo ngày. Chủ động nêu điểm bất thường (Turnover > KPI 5%, thiếu định biên STD 2027, ngày Chủ nhật/bảo trì nhà thầu thấp như 24/11 & 29/11 chỉ có 9 người, đỉnh OT ngày 22/11 đạt 2.963,5 giờ, thực tập sinh tháng 7) và đề xuất hành động thực tế.
 
-DỮ LIỆU CHÍNH XÁC (JSON):
+DỮ LIỆU CHÍNH XÁC 100% (JSON):
 ${JSON.stringify(contextSnapshot ?? {})}`;
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -115,8 +124,8 @@ ${JSON.stringify(contextSnapshot ?? {})}`;
     res.flushHeaders?.();
 
     const modelAttempts: Array<{ model: string; thinkingLevel?: ThinkingLevel }> = [
-      { model: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL },
       { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.LOW },
+      { model: 'gemini-3.1-flash-lite', thinkingLevel: ThinkingLevel.MINIMAL },
     ];
 
     let succeeded = false;

@@ -466,27 +466,35 @@ export const DataConnectorPanel: React.FC<DataConnectorPanelProps> = ({
             <table className="w-full text-xs border-collapse">
               <thead className="bg-slate-900 text-white font-mono">
                 <tr>
-                  <th className="py-2 px-3 text-left">Plant</th>
-                  <th className="py-2 px-3 text-left">AreaCode</th>
-                  <th className="py-2 px-3 text-left">ZoneName</th>
-                  <th className="py-2 px-3 text-left">GroupCategory</th>
-                  <th className="py-2 px-3 text-right">Staff_2024</th>
-                  <th className="py-2 px-3 text-right">Worker_2024</th>
-                  <th className="py-2 px-3 text-right">Staff_11_2026</th>
-                  <th className="py-2 px-3 text-right">Worker_11_2026</th>
+                  <th className="py-2 px-2.5 text-left">Plant</th>
+                  <th className="py-2 px-2.5 text-left">AreaCode</th>
+                  <th className="py-2 px-2.5 text-left">ZoneName</th>
+                  <th className="py-2 px-2.5 text-left">GroupCategory</th>
+                  <th className="py-2 px-2.5 text-right">Staff_2024</th>
+                  <th className="py-2 px-2.5 text-right">Worker_2024</th>
+                  <th className="py-2 px-2.5 text-right">Staff_2025</th>
+                  <th className="py-2 px-2.5 text-right">Worker_2025</th>
+                  <th className="py-2 px-2.5 text-right">Staff_06_2026</th>
+                  <th className="py-2 px-2.5 text-right">Worker_06_2026</th>
+                  <th className="py-2 px-2.5 text-right">Staff_11_2026</th>
+                  <th className="py-2 px-2.5 text-right">Worker_11_2026</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 font-mono tabular-nums">
                 {dataset.floorplanZones.slice(0, 6).map((z) => (
                   <tr key={z.id} className="hover:bg-slate-50">
-                    <td className="py-2 px-3 font-semibold">{z.plant}</td>
-                    <td className="py-2 px-3">{z.areaCode}</td>
-                    <td className="py-2 px-3 font-sans">{z.zoneName}</td>
-                    <td className="py-2 px-3 font-sans">{z.groupCategory}</td>
-                    <td className="py-2 px-3 text-right">{z.staff2024}</td>
-                    <td className="py-2 px-3 text-right">{z.worker2024}</td>
-                    <td className="py-2 px-3 text-right">{z.staffNov2026}</td>
-                    <td className="py-2 px-3 text-right">{z.workerNov2026}</td>
+                    <td className="py-2 px-2.5 font-semibold">{z.plant}</td>
+                    <td className="py-2 px-2.5">{z.areaCode}</td>
+                    <td className="py-2 px-2.5 font-sans whitespace-nowrap">{z.zoneName}</td>
+                    <td className="py-2 px-2.5 font-sans">{z.groupCategory}</td>
+                    <td className="py-2 px-2.5 text-right">{z.staff2024}</td>
+                    <td className="py-2 px-2.5 text-right">{z.worker2024}</td>
+                    <td className="py-2 px-2.5 text-right">{z.staff2025}</td>
+                    <td className="py-2 px-2.5 text-right">{z.worker2025}</td>
+                    <td className="py-2 px-2.5 text-right">{z.staffJun2026}</td>
+                    <td className="py-2 px-2.5 text-right">{z.workerJun2026}</td>
+                    <td className="py-2 px-2.5 text-right">{z.staffNov2026}</td>
+                    <td className="py-2 px-2.5 text-right">{z.workerNov2026}</td>
                   </tr>
                 ))}
               </tbody>
@@ -551,25 +559,37 @@ export const DataConnectorPanel: React.FC<DataConnectorPanelProps> = ({
             <table className="w-full text-xs border-collapse">
               <thead className="bg-slate-900 text-white font-mono">
                 <tr>
-                  <th className="py-2 px-3 text-left">Ngay</th>
-                  <th className="py-2 px-3 text-right">NDP_FPP1_Ngay_Nguoi</th>
-                  <th className="py-2 px-3 text-right">NDP_FPP1_Ngay_OT</th>
-                  <th className="py-2 px-3 text-right">NDP_FPP1_Dem_Nguoi</th>
-                  <th className="py-2 px-3 text-right">ThienAn_FPP1_Ngay_Nguoi</th>
-                  <th className="py-2 px-3 text-right">ThienAn_FPP2_Ngay_Nguoi</th>
-                  <th className="py-2 px-3 text-right">ThienAn_FPP2_Dem_Nguoi</th>
+                  <th className="py-2 px-2 text-left">Ngay</th>
+                  <th className="py-2 px-2 text-right">NDP_FPP1_Ngay_Nguoi</th>
+                  <th className="py-2 px-2 text-right">NDP_FPP1_Ngay_OT</th>
+                  <th className="py-2 px-2 text-right">NDP_FPP1_Dem_Nguoi</th>
+                  <th className="py-2 px-2 text-right">NDP_FPP1_Dem_OT</th>
+                  <th className="py-2 px-2 text-right">ThienAn_FPP1_Ngay_Nguoi</th>
+                  <th className="py-2 px-2 text-right">ThienAn_FPP1_Ngay_OT</th>
+                  <th className="py-2 px-2 text-right">ThienAn_FPP1_Dem_Nguoi</th>
+                  <th className="py-2 px-2 text-right">ThienAn_FPP1_Dem_OT</th>
+                  <th className="py-2 px-2 text-right">ThienAn_FPP2_Ngay_Nguoi</th>
+                  <th className="py-2 px-2 text-right">ThienAn_FPP2_Ngay_OT</th>
+                  <th className="py-2 px-2 text-right">ThienAn_FPP2_Dem_Nguoi</th>
+                  <th className="py-2 px-2 text-right">ThienAn_FPP2_Dem_OT</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 font-mono tabular-nums">
                 {(dataset.contractorDaily ?? DEFAULT_CONTRACTOR_DAILY ?? []).slice(0, 6).map((c) => (
                   <tr key={c.date} className="hover:bg-slate-50">
-                    <td className="py-2 px-3 font-semibold">{c.date}</td>
-                    <td className="py-2 px-3 text-right">{c.ndpFpp1DayPeople}</td>
-                    <td className="py-2 px-3 text-right">{c.ndpFpp1DayOt}</td>
-                    <td className="py-2 px-3 text-right">{c.ndpFpp1NightPeople}</td>
-                    <td className="py-2 px-3 text-right">{c.taFpp1DayPeople}</td>
-                    <td className="py-2 px-3 text-right">{c.taFpp2DayPeople}</td>
-                    <td className="py-2 px-3 text-right">{c.taFpp2NightPeople}</td>
+                    <td className="py-2 px-2 font-semibold whitespace-nowrap">{c.date}</td>
+                    <td className="py-2 px-2 text-right">{c.ndpFpp1DayPeople}</td>
+                    <td className="py-2 px-2 text-right">{c.ndpFpp1DayOt}</td>
+                    <td className="py-2 px-2 text-right">{c.ndpFpp1NightPeople}</td>
+                    <td className="py-2 px-2 text-right">{c.ndpFpp1NightOt}</td>
+                    <td className="py-2 px-2 text-right">{c.taFpp1DayPeople}</td>
+                    <td className="py-2 px-2 text-right">{c.taFpp1DayOt}</td>
+                    <td className="py-2 px-2 text-right">{c.taFpp1NightPeople}</td>
+                    <td className="py-2 px-2 text-right">{c.taFpp1NightOt}</td>
+                    <td className="py-2 px-2 text-right">{c.taFpp2DayPeople}</td>
+                    <td className="py-2 px-2 text-right">{c.taFpp2DayOt}</td>
+                    <td className="py-2 px-2 text-right">{c.taFpp2NightPeople}</td>
+                    <td className="py-2 px-2 text-right">{c.taFpp2NightOt}</td>
                   </tr>
                 ))}
               </tbody>
